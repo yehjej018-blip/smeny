@@ -44,10 +44,6 @@
       <ul id="payouts"></ul>
     </details>
 
-    <div class="actions">
-      <button class="btn" id="save-img">Сохранить картинкой</button>
-      <button class="btn ghost" id="today">К сегодня</button>
-    </div>
   </main>
 
   <!-- День: заметка и своя сумма -->
@@ -86,14 +82,6 @@
       <div id="types-list"></div>
       <button class="btn ghost" type="button" id="add-type">+ Новый тип</button>
 
-      <h3>Данные</h3>
-      <div class="row">
-        <button class="btn ghost" type="button" id="export">Скачать копию</button>
-        <label class="btn ghost file-btn">Загрузить копию
-          <input type="file" id="import" accept="application/json" hidden>
-        </label>
-      </div>
-      <button class="btn danger" type="button" id="clear-month">Очистить этот месяц</button>
 
       <div class="row">
         <button class="btn" value="save">Готово</button>
@@ -104,7 +92,6 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="js/store.js"></script>
-  <script src="js/image.js"></script>
   <script src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

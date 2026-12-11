@@ -264,7 +264,6 @@
   const shift = (n) => { const d = new Date(cur.y, cur.m + n, 1); cur = { y: d.getFullYear(), m: d.getMonth() }; render(); };
   $('prev').addEventListener('click', () => shift(-1));
   $('next').addEventListener('click', () => shift(1));
-  $('today').addEventListener('click', () => { cur = { y: now.getFullYear(), m: now.getMonth() }; render(); });
   let sx = null;
   $('grid').addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   $('grid').addEventListener('touchend', (e) => {
@@ -333,48 +332,7 @@
     persist();
   }));
 
-  $('clear-month').addEventListener('click', () => {
-    if (!confirm('Очистить ' + MONTHS[cur.m].toLowerCase() + '?')) return;
-    monthKeys(cur.y, cur.m).forEach((k) => delete state.days[k]);
-    persist(); toast('Месяц очищен');
-  });
-
-  $('export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    download(blob, 'smeny-' + todayKey + '.json');
-  });
-
-  $('import').addEventListener('change', async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      const s = JSON.parse(await f.text());
-      if (!Store.valid(s)) throw new Error();
-      state = s; brush = state.types[0].id; persist(); renderTypes(); toast('Загружено');
-    } catch (err) { toast('Это не похоже на копию графика'); }
-    e.target.value = '';
-  });
-
-  // ---------- картинка ----------
-  $('save-img').addEventListener('click', async () => {
-    const blob = await GraphImage.draw({
-      y: cur.y, m: cur.m, state, amountOf, isShift, payouts: payoutsIn(cur.y, cur.m),
-      title: MONTHS[cur.m] + ' ' + cur.y, longStreak: longStreakDays(),
-    });
-    const name = 'grafik-' + cur.y + '-' + pad(cur.m + 1) + '.png';
-    const file = new File([blob], name, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'График смен' }); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    download(blob, name);
-  });
-
   // ---------- мелочи ----------
-  function download(blob, name) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
   let tt;
   function toast(msg) {
     const el = $('toast'); el.textContent = msg; el.classList.add('show');
