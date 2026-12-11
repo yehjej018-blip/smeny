@@ -39,6 +39,12 @@
 
     <section class="goal" id="goal"></section>
 
+    <section class="card spend" aria-label="Траты">
+      <div class="card-head"><span>Траты</span><b id="spend-total"></b></div>
+      <ul id="spend-list"></ul>
+      <button type="button" class="btn ghost add" id="add-spend">+ Добавить трату</button>
+    </section>
+
     <details class="payouts" id="payouts-box">
       <summary><span>Выплаты в этом месяце</span><b id="payouts-total"></b></summary>
       <ul id="payouts"></ul>
@@ -57,6 +63,7 @@
       <label>Заметка
         <input type="text" id="day-note" maxlength="60" placeholder="например, KEEP-ALIVE днём">
       </label>
+      <label class="switch" id="day-got-row"><input type="checkbox" id="day-got"><span>Деньги уже пришли <small class="muted" id="day-got-hint"></small></span></label>
       <div class="row">
         <button class="btn ghost" value="clear" id="day-clear">Очистить</button>
         <button class="btn" value="save">Готово</button>
@@ -68,7 +75,7 @@
   <dialog id="settings" class="sheet">
     <form method="dialog" id="settings-form">
       <h2>Настройки</h2>
-      <label>Цель на месяц, ₽
+      <label>Цель на месяц, ₽ <span class="muted">(если траты не заполнены)</span>
         <input type="number" id="set-goal" inputmode="numeric" min="0" step="1000">
       </label>
       <label>Выплата через, дней
@@ -84,6 +91,27 @@
 
 
       <div class="row">
+        <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Трата -->
+  <dialog id="spend-dialog" class="sheet">
+    <form method="dialog">
+      <h2 id="spend-title">Трата</h2>
+      <label>На что
+        <input type="text" id="sp-name" maxlength="30" placeholder="например, квартира">
+      </label>
+      <label>Сколько, ₽
+        <input type="number" id="sp-amt" inputmode="numeric" min="0" step="100" placeholder="25000">
+      </label>
+      <label>К какому числу, если есть срок
+        <input type="date" id="sp-date">
+      </label>
+      <div class="row">
+        <button class="btn ghost danger-text" value="del" id="sp-del">Удалить</button>
+        <button class="btn ghost" value="cancel" formnovalidate>Отмена</button>
         <button class="btn" value="save">Готово</button>
       </div>
     </form>

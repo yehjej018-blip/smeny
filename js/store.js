@@ -1,6 +1,7 @@
 /**
  * Хранилище: всё лежит в localStorage одним объектом.
- * days: { 'YYYY-MM-DD': { t: id типа, amt?: сумма, note?: текст } }
+ * days: { 'YYYY-MM-DD': { t: id типа, amt?: сумма, note?: текст, got?: пришли ли деньги (ручная отметка) } }
+ * spend: [{ id, m: 'YYYY-MM', name, amt, date?: 'YYYY-MM-DD', paid }]
  */
 (function () {
   const KEY = 'smeny.v1';
@@ -27,12 +28,25 @@
     return d;
   }
 
+  // Траты на декабрь 2026: то, ради чего копим
+  function seedSpend() {
+    const m = '2026-12';
+    return [
+      { id: 's1', m, name: 'Квартира', amt: 25000, date: '2026-12-22', paid: false },
+      { id: 's2', m, name: 'Коммуналка', amt: 3000, date: '', paid: false },
+      { id: 's3', m, name: 'Планшет в подарок', amt: 10000, date: '', paid: false },
+      { id: 's4', m, name: 'Новогодний стол', amt: 10000, date: '2026-12-31', paid: false },
+      { id: 's5', m, name: 'Подарки', amt: 7000, date: '2026-12-31', paid: false },
+    ];
+  }
+
   function defaults() {
     return {
-      version: 1,
-      settings: { goal: 55000, delay: 3, maxStreak: 4 },
+      version: 2,
+      settings: { goal: 55000, delay: 3, maxStreak: 4, countGot: false },
       types: DEFAULT_TYPES.map((t) => ({ ...t })),
       days: seedDays(),
+      spend: seedSpend(),
     };
   }
 
@@ -47,6 +61,8 @@
       const s = JSON.parse(raw);
       if (!valid(s)) return defaults();
       s.settings = { ...defaults().settings, ...s.settings };
+      // переход со старой версии: траты появились во второй
+      if (!Array.isArray(s.spend)) { s.spend = seedSpend(); s.version = 2; }
       return s;
     } catch (e) {
       return defaults();

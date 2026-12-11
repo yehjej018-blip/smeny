@@ -54,3 +54,36 @@ test('выплаты считаются со сдвигом и последня�
   await expect(page.locator('#payouts li').last()).toContainText('31 декабря');
   await expect(page.locator('#payouts-total')).toContainText('65 000 ₽');
 });
+
+test('цель считает только будущие деньги, пришедшее не входит', async ({ page }) => {
+  await expect(page.locator('#goal')).toContainText('55 000 ₽');
+  await expect(page.locator('#goal')).toContainText('Хватает');
+  // 3 декабря смена, деньги уже пришли 6-го: в цели её нет
+  await page.locator('.swatch[data-brush="shift"]').click();
+  await day(page, 3).click();
+  await expect(day(page, 3).locator('.got')).toHaveCount(1);
+  await expect(page.locator('#summary')).toContainText('пришло 5 000 ₽');
+  await expect(page.locator('#goal')).toContainText('65 000 ₽');
+  await page.locator('.seg [data-got="1"]').click();
+  await expect(page.locator('#goal')).toContainText('считаю в цели');
+});
+
+test('траты: отметка оплаты уменьшает цель, новая трата добавляется', async ({ page }) => {
+  await expect(page.locator('#spend-list .sp')).toHaveCount(5);
+  await page.locator('.sp', { hasText: 'Квартира' }).locator('.tick').click();
+  await expect(page.locator('#goal .goal-head')).toContainText('30 000 ₽');
+  await page.locator('#add-spend').click();
+  await page.locator('#sp-name').fill('Наушники');
+  await page.locator('#sp-amt').fill('40000');
+  await page.locator('#spend-dialog button[value="save"]').click();
+  await expect(page.locator('#spend-list .sp')).toHaveCount(6);
+  await expect(page.locator('#goal')).toContainText('Не хватает');
+});
+
+test('своя сумма в клетке не налезает на подпись', async ({ page }) => {
+  await page.locator('.swatch[data-brush="edit"]').click();
+  await day(page, 14).click();
+  await page.locator('#day-amount').fill('5700');
+  await page.locator('#day-form button[value="save"]').click();
+  await expect(day(page, 14).locator('.lab')).toHaveText('5,7к');
+});
