@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="График смен: расставляй смены и выходные, считай деньги и даты выплат.">
+  <meta name="theme-color" content="#14161c">
+  <title>Смены</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Смены">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <button class="icon-btn" id="prev" aria-label="Предыдущий месяц">‹</button>
+      <h1 id="month-title">Месяц</h1>
+      <button class="icon-btn" id="next" aria-label="Следующий месяц">›</button>
+      <button class="icon-btn" id="open-settings" aria-label="Настройки">⚙</button>
+    </header>
+
+    <section class="summary" id="summary" aria-live="polite"></section>
+
+    <section class="cal" aria-label="Календарь">
+      <div class="weekdays" id="weekdays"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <p class="hint" id="hint"></p>
+
+    <section class="palette-wrap">
+      <div class="palette" id="palette" role="toolbar" aria-label="Чем красить дни"></div>
+    </section>
+
+    <section class="goal" id="goal"></section>
+
+    <details class="payouts" id="payouts-box">
+      <summary><span>Выплаты в этом месяце</span><b id="payouts-total"></b></summary>
+      <ul id="payouts"></ul>
+    </details>
+
+    <div class="actions">
+      <button class="btn" id="save-img">Сохранить картинкой</button>
+      <button class="btn ghost" id="today">К сегодня</button>
+    </div>
+  </main>
+
+  <!-- День: заметка и своя сумма -->
+  <dialog id="day-dialog" class="sheet">
+    <form method="dialog" id="day-form">
+      <h2 id="day-title">День</h2>
+      <div class="type-pick" id="day-types"></div>
+      <label>Сколько заработал, ₽ <span class="muted">(пусто = по ставке)</span>
+        <input type="number" id="day-amount" inputmode="numeric" min="0" step="100" placeholder="5000">
+      </label>
+      <label>Заметка
+        <input type="text" id="day-note" maxlength="60" placeholder="например, KEEP-ALIVE днём">
+      </label>
+      <div class="row">
+        <button class="btn ghost" value="clear" id="day-clear">Очистить</button>
+        <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Настройки и типы дней -->
+  <dialog id="settings" class="sheet">
+    <form method="dialog" id="settings-form">
+      <h2>Настройки</h2>
+      <label>Цель на месяц, ₽
+        <input type="number" id="set-goal" inputmode="numeric" min="0" step="1000">
+      </label>
+      <label>Выплата через, дней
+        <input type="number" id="set-delay" inputmode="numeric" min="0" max="60">
+      </label>
+      <label>Предупреждать, если подряд больше смен
+        <input type="number" id="set-streak" inputmode="numeric" min="1" max="14">
+      </label>
+
+      <h3>Типы дней</h3>
+      <div id="types-list"></div>
+      <button class="btn ghost" type="button" id="add-type">+ Новый тип</button>
+
+      <h3>Данные</h3>
+      <div class="row">
+        <button class="btn ghost" type="button" id="export">Скачать копию</button>
+        <label class="btn ghost file-btn">Загрузить копию
+          <input type="file" id="import" accept="application/json" hidden>
+        </label>
+      </div>
+      <button class="btn danger" type="button" id="clear-month">Очистить этот месяц</button>
+
+      <div class="row">
+        <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/store.js"></script>
+  <script src="js/image.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
