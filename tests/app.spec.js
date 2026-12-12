@@ -50,7 +50,7 @@ test('в деталях можно поставить свою сумму', asyn
 });
 
 test('выплаты считаются со сдвигом и последняя 31 декабря', async ({ page }) => {
-  await page.locator('#payouts-box summary').click();
+  await page.locator('#tabbar [data-go="money"]').click();
   await expect(page.locator('#payouts li').last()).toContainText('31 декабря');
   await expect(page.locator('#payouts-total')).toContainText('65 000 ₽');
 });
@@ -69,6 +69,7 @@ test('цель считает только будущие деньги, приш
 });
 
 test('траты: отметка оплаты уменьшает цель, новая трата добавляется', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
   await expect(page.locator('#spend-list .sp')).toHaveCount(5);
   await page.locator('.sp', { hasText: 'Квартира' }).locator('.tick').click();
   await expect(page.locator('#goal .goal-head')).toContainText('30 000 ₽');
@@ -86,4 +87,37 @@ test('своя сумма в клетке не налезает на подпи�
   await page.locator('#day-amount').fill('5700');
   await page.locator('#day-form button[value="save"]').click();
   await expect(day(page, 14).locator('.lab')).toHaveText('5,7к');
+});
+
+test('нижнее меню: вкладки переключаются и запоминаются', async ({ page }) => {
+  await expect(page.locator('#tab-plan')).toBeVisible();
+  await expect(page.locator('#tab-money')).toBeHidden();
+  await page.locator('#tabbar [data-go="stats"]').click();
+  await expect(page.locator('#tab-stats')).toBeVisible();
+  await expect(page.locator('#tab-plan')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#tab-stats')).toBeVisible();
+  await expect(page.locator('#tabbar [data-go="stats"]')).toHaveClass(/on/);
+});
+
+test('итоги: следующая смена и счётчики', async ({ page }) => {
+  await page.locator('#tabbar [data-go="stats"]').click();
+  await expect(page.locator('#next-card')).toContainText('послезавтра');
+  await expect(page.locator('#next-card')).toContainText('13 декабря');
+  await expect(page.locator('#next-card')).toContainText('выходной 16 декабря');
+  await expect(page.locator('#stat-grid')).toContainText('0 / 13');
+  await expect(page.locator('#stat-grid')).toContainText('5 000 ₽');
+  await expect(page.locator('.mc.on .mc-v')).toHaveText('65к');
+});
+
+test('деньги по дням: в минус не уходим, а с дорогой тратой уходим', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await expect(page.locator('#flow-chart svg')).toBeVisible();
+  await expect(page.locator('#flow-note')).toContainText('В минус не уходишь');
+  await page.locator('#add-spend').click();
+  await page.locator('#sp-name').fill('Ноутбук');
+  await page.locator('#sp-amt').fill('60000');
+  await page.locator('#sp-date').fill('2026-12-18');
+  await page.locator('#spend-dialog button[value="save"]').click();
+  await expect(page.locator('#flow-note')).toContainText('18 декабря уйдёшь в минус');
 });

@@ -24,32 +24,54 @@
       <button class="icon-btn" id="open-settings" aria-label="Настройки">⚙</button>
     </header>
 
-    <section class="summary" id="summary" aria-live="polite"></section>
+    <div class="tab" id="tab-plan" data-tab="plan">
+      <section class="summary" id="summary" aria-live="polite"></section>
 
-    <section class="cal" aria-label="Календарь">
-      <div class="weekdays" id="weekdays"></div>
-      <div class="grid" id="grid"></div>
-    </section>
+      <section class="cal" aria-label="Календарь">
+        <div class="weekdays" id="weekdays"></div>
+        <div class="grid" id="grid"></div>
+      </section>
 
-    <p class="hint" id="hint"></p>
+      <section class="palette-wrap">
+        <div class="palette" id="palette" role="toolbar" aria-label="Чем красить дни"></div>
+      </section>
 
-    <section class="palette-wrap">
-      <div class="palette" id="palette" role="toolbar" aria-label="Чем красить дни"></div>
-    </section>
+      <p class="hint" id="hint"></p>
 
-    <section class="goal" id="goal"></section>
+      <section class="goal" id="goal"></section>
 
-    <section class="card spend" aria-label="Траты">
-      <div class="card-head"><span>Траты</span><b id="spend-total"></b></div>
-      <ul id="spend-list"></ul>
-      <button type="button" class="btn ghost add" id="add-spend">+ Добавить трату</button>
-    </section>
+    </div>
 
-    <details class="payouts" id="payouts-box">
-      <summary><span>Выплаты в этом месяце</span><b id="payouts-total"></b></summary>
-      <ul id="payouts"></ul>
-    </details>
+    <div class="tab" id="tab-money" data-tab="money" hidden>
+      <section class="card flow" aria-label="Деньги по дням">
+        <div class="flow-top">
+          <div><span class="flow-cap" id="flow-cap">На руках сегодня</span><b class="flow-val" id="flow-val">0 ₽</b><span class="flow-ev" id="flow-ev"></span></div>
+          <b class="flow-pill" id="flow-min"></b>
+        </div>
+        <div id="flow-chart" class="flow-chart"></div>
+        <p class="muted small" id="flow-note"></p>
+      </section>
 
+      <section class="card spend" aria-label="Траты">
+        <div class="card-head"><span>Траты</span><b id="spend-total"></b></div>
+        <ul id="spend-list"></ul>
+        <button type="button" class="btn ghost add" id="add-spend">+ Добавить трату</button>
+      </section>
+
+      <section class="card payouts" id="payouts-box">
+        <div class="card-head"><span>Выплаты в этом месяце</span><b id="payouts-total"></b></div>
+        <ul id="payouts"></ul>
+      </section>
+    </div>
+
+    <div class="tab" id="tab-stats" data-tab="stats" hidden>
+      <section class="next-card" id="next-card"></section>
+      <section class="stat-grid" id="stat-grid"></section>
+      <section class="card">
+        <div class="card-head"><span>Заработок по месяцам</span><b id="year-total"></b></div>
+        <div class="months-chart" id="months-chart"></div>
+      </section>
+    </div>
   </main>
 
   <!-- День: заметка и своя сумма -->
@@ -116,6 +138,12 @@
       </div>
     </form>
   </dialog>
+
+  <nav class="tabbar" id="tabbar" aria-label="Разделы">
+    <button type="button" data-go="plan" class="on" aria-label="График"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><rect x="7" y="13" width="3" height="3" rx=".8" class="f"/></svg><span>График</span></button>
+    <button type="button" data-go="money" aria-label="Деньги"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.6" class="f"/></svg><span>Деньги</span></button>
+    <button type="button" data-go="stats" aria-label="Итоги"><svg viewBox="0 0 24 24"><path d="M5 20V12M12 20V5M19 20v-5"/><path d="M3 20.5h18"/></svg><span>Итоги</span></button>
+  </nav>
 
   <div class="toast" id="toast" role="status"></div>
 

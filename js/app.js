@@ -263,6 +263,194 @@
       : '<li class="muted">В этом месяце выплат нет</li>';
   }
 
+
+  // ---------- деньги по дням ----------
+  /** План денег на руках: + выплаты в свои даты, − траты к своим срокам (без срока в конце месяца) */
+  function flow(y, m) {
+    const keys = monthKeys(y, m);
+    const inc = new Map(payoutsIn(y, m).map(([k, e]) => [k, e.sum]));
+    const out = new Map();
+    spendOf(y, m).forEach((i) => {
+      const k = i.date && keys.includes(i.date) ? i.date : keys[keys.length - 1];
+      out.set(k, (out.get(k) || 0) + (Number(i.amt) || 0));
+    });
+    let bal = 0;
+    return keys.map((k) => { bal += (inc.get(k) || 0) - (out.get(k) || 0); return { k, bal, inc: inc.get(k) || 0, out: out.get(k) || 0 }; });
+  }
+
+  let flowPts = [], flowSel = null;
+  const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + rub(Math.abs(n));
+  /** Плавная кривая через точки (монотонный сплайн, без «перелётов» за значения) */
+  function smooth(P) {
+    if (P.length < 2) return '';
+    const n = P.length, dx = [], dy = [], s = [], m = [];
+    for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0]; dy[i] = P[i + 1][1] - P[i][1]; s[i] = dy[i] / dx[i]; }
+    m[0] = s[0]; m[n - 1] = s[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (s[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / s[i], c = m[i + 1] / s[i], q = a * a + c * c;
+      if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * s[i]; m[i + 1] = t * c * s[i]; }
+    }
+    let d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
+    for (let i = 0; i < n - 1; i++) {
+      const h = dx[i] / 3;
+      d += ' C' + (P[i][0] + h).toFixed(1) + ' ' + (P[i][1] + m[i] * h).toFixed(1) + ' ' + (P[i + 1][0] - h).toFixed(1) + ' ' + (P[i + 1][1] - m[i + 1] * h).toFixed(1) + ' ' + P[i + 1][0].toFixed(1) + ' ' + P[i + 1][1].toFixed(1);
+    }
+    return d;
+  }
+
+  function renderFlow() {
+    const pts = flowPts = flow(cur.y, cur.m);
+    const W = 340, H = 170, P = { l: 4, r: 4, t: 18, b: 24 };
+    const vals = pts.map((p) => p.bal);
+    const max = Math.max(1000, ...vals) * 1.08, min = Math.min(0, ...vals) * 1.08;
+    const X = (i) => P.l + (i / Math.max(1, pts.length - 1)) * (W - P.l - P.r);
+    const Yv = (v) => P.t + (1 - (v - min) / (max - min || 1)) * (H - P.t - P.b);
+    // точка на начало месяца + конец каждого дня: кривая идёт «шагом», но мягко
+    const XY = [[X(0), Yv(0)]];
+    pts.forEach((p, i) => XY.push([X(i) + 0.001 + (i ? 0 : 0.5), Yv(p.bal)]));
+    const line = smooth(XY);
+    const base = Yv(0);
+    const area = line + ' L' + X(pts.length - 1).toFixed(1) + ' ' + (H - P.b) + ' L' + X(0) + ' ' + (H - P.b) + ' Z';
+    const ti = pts.findIndex((p) => p.k === todayKey);
+    const ticks = [0, 7, 14, 21, pts.length - 1].map((i) => '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle') + '">' + (i + 1) + '</text>').join('');
+    const grid = [0.25, 0.5, 0.75].map((f) => { const v = min + (max - min) * f; return '<line x1="0" x2="' + W + '" y1="' + Yv(v) + '" y2="' + Yv(v) + '" class="gl"/>'; }).join('');
+    const marks = pts.map((p, i) => {
+      let s = '';
+      if (p.out) s += '<g class="mk out" transform="translate(' + X(i) + ' ' + Yv(p.bal) + ')"><circle r="7" class="halo"/><circle r="3.6"/></g>';
+      else if (p.inc) s += '<circle cx="' + X(i) + '" cy="' + Yv(p.bal) + '" r="2.4" class="mk-in"/>';
+      return s;
+    }).join('');
+    $('flow-chart').innerHTML =
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Деньги на руках по дням">' +
+      '<defs>' +
+        '<linearGradient id="fa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b6bff" stop-opacity=".55"/><stop offset=".6" stop-color="#7b3fe4" stop-opacity=".12"/><stop offset="1" stop-color="#7b3fe4" stop-opacity="0"/></linearGradient>' +
+        '<linearGradient id="fl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d5dfc"/><stop offset=".55" stop-color="#b48cff"/><stop offset="1" stop-color="#ff7eb3"/></linearGradient>' +
+        '<filter id="glow" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+        '<clipPath id="neg"><rect x="0" y="' + base + '" width="' + W + '" height="' + H + '"/></clipPath>' +
+        '<clipPath id="past"><rect x="0" y="0" width="' + (ti >= 0 ? X(ti) : ti === -1 && todayKey > pts[pts.length - 1].k ? W : 0) + '" height="' + H + '"/></clipPath>' +
+      '</defs>' + grid +
+      '<line x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '" class="zero"/>' +
+      '<path d="' + area + '" fill="url(#fa)"/>' +
+      '<path d="' + area + '" class="neg" clip-path="url(#neg)"/>' +
+      '<path d="' + line + '" class="line" stroke="url(#fl)" filter="url(#glow)"/>' +
+      '<path d="' + line + '" class="line-past" clip-path="url(#past)"/>' +
+      marks +
+      (ti >= 0 ? '<g class="now" transform="translate(' + X(ti) + ' ' + Yv(pts[ti].bal) + ')"><circle r="9" class="pulse"/><circle r="4.5"/></g>' : '') +
+      '<g id="cursor" class="cursor" style="display:none"><line y1="' + P.t + '" y2="' + (H - P.b) + '"/><circle r="5"/></g>' +
+      ticks + '</svg>';
+    $('flow-chart').dataset.w = W; $('flow-chart')._geo = { X, Yv };
+    const end = pts[pts.length - 1].bal;
+    $('flow-min').textContent = 'к концу ' + signed(end);
+    $('flow-min').className = 'flow-pill' + (end < 0 ? ' bad' : '');
+    const low = pts.reduce((a, p) => (p.bal < a.bal ? p : a), pts[0]);
+    const first = pts.find((p) => p.bal < 0);
+    $('flow-note').innerHTML = first
+      ? '<span class="neg-t">' + dayMonth(first.k) + ' уйдёшь в минус' + (low.k !== first.k ? ', глубже всего ' + dayMonth(low.k) + ': ' : ' на ') + rub(-low.bal) + '.</span> Сдвинь трату или добавь смен до этой даты.'
+      : 'В минус не уходишь ни разу. Веди пальцем по графику, покажу любой день.';
+    flowSel = null; flowHead();
+  }
+
+  function flowHead(i) {
+    const pts = flowPts; if (!pts.length) return;
+    const ti = pts.findIndex((p) => p.k === todayKey);
+    const idx = typeof i === 'number' ? i : ti >= 0 ? ti : todayKey > pts[pts.length - 1].k ? pts.length - 1 : 0;
+    const p = pts[idx];
+    $('flow-cap').textContent = typeof i === 'number' ? dayMonth(p.k) + ', ' + WD_LONG[(parseKey(p.k).getDay() + 6) % 7] : ti >= 0 ? 'На руках сегодня' : 'На руках ' + dayMonth(p.k);
+    $('flow-val').textContent = (p.bal < 0 ? '−' : '') + rub(Math.abs(p.bal));
+    $('flow-val').classList.toggle('bad', p.bal < 0);
+    const names = spendOf(cur.y, cur.m).filter((s) => (s.date && s.date === p.k) || (!s.date && idx === pts.length - 1)).map((s) => esc(s.name));
+    $('flow-ev').innerHTML = (p.inc ? '<em class="in">+' + rub(p.inc) + ' выплата</em>' : '') + (p.out ? '<em class="out">−' + rub(p.out) + (names.length ? ' ' + names.join(', ') : '') + '</em>' : '');
+  }
+
+  (function flowScrub() {
+    const el = $('flow-chart');
+    const pick = (e) => {
+      const svg = el.querySelector('svg'); if (!svg || !el._geo) return;
+      const r = svg.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * Number(el.dataset.w);
+      const n = flowPts.length;
+      let best = 0, bd = 1e9;
+      for (let i = 0; i < n; i++) { const d = Math.abs(el._geo.X(i) - x); if (d < bd) { bd = d; best = i; } }
+      if (best !== flowSel && navigator.vibrate) navigator.vibrate(4);
+      flowSel = best;
+      const c = el.querySelector('#cursor');
+      c.style.display = '';
+      c.setAttribute('transform', 'translate(' + el._geo.X(best) + ' 0)');
+      c.querySelector('circle').setAttribute('cy', el._geo.Yv(flowPts[best].bal));
+      flowHead(best);
+    };
+    const stop = () => { const c = el.querySelector('#cursor'); if (c) c.style.display = 'none'; flowSel = null; flowHead(); };
+    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pick(e); });
+    el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || el.hasPointerCapture(e.pointerId)) pick(e); });
+    el.addEventListener('pointerup', stop); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') stop(); });
+  })();
+
+  // ---------- итоги ----------
+  const relDay = (k) => {
+    const n = Math.round((parseKey(k) - parseKey(todayKey)) / 864e5);
+    return n === 0 ? 'сегодня' : n === 1 ? 'завтра' : n === 2 ? 'послезавтра' : 'через ' + n + ' ' + plural(n, 'день', 'дня', 'дней');
+  };
+  function renderStats() {
+    const keys = monthKeys(cur.y, cur.m);
+    const shifts = keys.filter(isShift);
+    const done = shifts.filter((k) => k < todayKey).length;
+    const mo = money(cur.y, cur.m);
+    const off = keys.filter((k) => state.days[k] && !isShift(k)).length;
+    let best = 0, run = 0;
+    keys.forEach((k) => { run = isShift(k) ? run + 1 : 0; best = Math.max(best, run); });
+
+    const all = Object.keys(state.days).sort();
+    const next = all.find((k) => k >= todayKey && isShift(k));
+    let streak = 0;
+    if (next) { let k = next; while (isShift(k)) { streak++; k = keyOf(addDays(parseKey(k), 1)); } }
+    const freeDay = next ? keyOf(addDays(parseKey(next), streak)) : null;
+    const pays = [];
+    for (let i = 0; i < 3; i++) { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); pays.push(...payoutsIn(d.getFullYear(), d.getMonth())); }
+    const np = pays.find(([k]) => k >= todayKey);
+    const wd = (k) => WD_LONG[(parseKey(k).getDay() + 6) % 7];
+    $('next-card').innerHTML = next
+      ? '<div class="nc-main"><span class="muted">Следующая смена</span><b>' + relDay(next) + '</b><small>' + dayMonth(next) + ', ' + wd(next) + '</small></div>' +
+        '<div class="nc-side"><div><b>' + streak + ' ' + plural(streak, 'смена', 'смены', 'смен') + ' подряд</b><span>выходной ' + dayMonth(freeDay) + '</span></div>' +
+        (np ? '<div><b>' + rub(np[1].sum) + '</b><span>придёт ' + dayMonth(np[0]) + '</span></div>' : '') + '</div>'
+      : '<div class="nc-main"><span class="muted">Следующая смена</span><b>не стоит</b><small>Расставь смены на вкладке «График»</small></div>';
+
+    const avg = shifts.length ? mo.total / shifts.length : 0;
+    const cells = [
+      [shifts.length, plural(shifts.length, 'смена', 'смены', 'смен') + ' в месяце'],
+      [done + ' / ' + shifts.length, 'уже отработал'],
+      [rub(mo.total), 'заработок за месяц'],
+      [rub(avg), 'в среднем за смену'],
+      [off, plural(off, 'выходной', 'выходных', 'выходных')],
+      [best, 'смен подряд максимум'],
+    ];
+    $('stat-grid').innerHTML = cells.map(([b, s]) => '<div class="st-cell"><b>' + b + '</b><span>' + s + '</span></div>').join('');
+
+    const months = [];
+    for (let i = -4; i <= 1; i++) { const d = new Date(cur.y, cur.m + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), sum: money(d.getFullYear(), d.getMonth()).total }); }
+    const top = Math.max(1, ...months.map((x) => x.sum));
+    $('year-total').textContent = rub(months.reduce((a, x) => a + x.sum, 0));
+    $('months-chart').innerHTML = months.map((x) =>
+      '<div class="mc' + (x.y === cur.y && x.m === cur.m ? ' on' : '') + '"><span class="mc-v">' + (x.sum ? fmtK(x.sum) : '') + '</span>' +
+      '<i style="height:' + Math.max(3, Math.round((x.sum / top) * 100)) + '%"></i><span class="mc-m">' + MONTHS[x.m].slice(0, 3).toLowerCase() + '</span></div>').join('');
+  }
+
+  // ---------- вкладки ----------
+  let tab = localStorage.getItem('smeny.tab') || 'plan';
+  function showTab(t) {
+    tab = ['plan', 'money', 'stats'].includes(t) ? t : 'plan';
+    localStorage.setItem('smeny.tab', tab);
+    document.querySelectorAll('.tab').forEach((el) => { el.hidden = el.dataset.tab !== tab; });
+    document.querySelectorAll('#tabbar [data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === tab));
+    document.body.dataset.tab = tab;
+  }
+  $('tabbar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]'); if (!b) return;
+    if (navigator.vibrate) navigator.vibrate(6);
+    showTab(b.dataset.go); scrollTo({ top: 0 });
+  });
+
   function render() {
     renderGrid();
     renderSummary();
@@ -270,6 +458,8 @@
     renderGoal();
     renderSpend();
     renderPayouts();
+    renderFlow();
+    renderStats();
   }
 
   // ---------- день ----------
@@ -489,5 +679,6 @@
   window.textColor = textColor;
 
   renderWeekdays();
+  showTab(tab);
   render();
 })();

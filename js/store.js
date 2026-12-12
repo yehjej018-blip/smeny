@@ -14,14 +14,15 @@
   ];
 
   function seedDays() {
-    // Декабрь 2026, как договорились: 13 смен и 4 выходных с девушкой
+    // Декабрь 2026: 13 смен, 3 выходных с девушкой
     const d = {};
     const put = (day, t, note) => {
       d['2026-12-' + String(day).padStart(2, '0')] = note ? { t, note } : { t };
     };
-    [12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 26, 27, 28].forEach((n) => put(n, 'shift'));
-    [16, 21, 24, 25].forEach((n) => put(n, 'gf'));
-    put(12, 'shift', 'KEEP-ALIVE в 10:00');
+    // смену с 12-го перенесли на 24-е: 12-го болел и был KEEP-ALIVE
+    [13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 26, 27, 28].forEach((n) => put(n, 'shift'));
+    [16, 21, 25].forEach((n) => put(n, 'gf'));
+    put(12, 'rest', 'KEEP-ALIVE в 10:00');
     put(29, 'rest');
     put(30, 'rest');
     put(31, 'holiday', 'Новый год');
