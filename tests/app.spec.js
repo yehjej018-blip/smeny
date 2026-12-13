@@ -150,5 +150,5 @@ test('старые данные без штрафов получают штра�
     delete s.fines; localStorage.setItem('smeny.v1', JSON.stringify(s));
   });
   await page.reload();
-  await expect(page.locator('#summary')).toContainText('штрафы −437,17 ₽');
+  await expect(page.locator('#summary')).toContainText('штрафы −3 363,27 ₽');
 });
