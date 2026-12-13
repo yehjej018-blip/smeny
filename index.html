@@ -58,6 +58,13 @@
         <button type="button" class="btn ghost add" id="add-spend">+ Добавить трату</button>
       </section>
 
+      <section class="card fines" aria-label="Штрафы">
+        <div class="card-head"><span>Штрафы</span><b id="fines-total" class="fine-text"></b></div>
+        <div class="fines-net" id="fines-net"></div>
+        <ul id="fines-list"></ul>
+        <button type="button" class="btn ghost add" id="add-fine">+ Добавить штраф</button>
+      </section>
+
       <section class="card payouts" id="payouts-box">
         <div class="card-head"><span>Выплаты в этом месяце</span><b id="payouts-total"></b></div>
         <ul id="payouts"></ul>
@@ -133,6 +140,28 @@
       </label>
       <div class="row">
         <button class="btn ghost danger-text" value="del" id="sp-del">Удалить</button>
+        <button class="btn ghost" value="cancel" formnovalidate>Отмена</button>
+        <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Штраф -->
+  <dialog id="fine-dialog" class="sheet">
+    <form method="dialog">
+      <h2 id="fine-title">Штраф</h2>
+      <label>Сколько, ₽
+        <input type="text" id="fn-amt" inputmode="decimal" placeholder="39,60">
+      </label>
+      <label>Какого числа
+        <input type="date" id="fn-date">
+      </label>
+      <label>За что
+        <input type="text" id="fn-why" maxlength="50" list="fine-whys" placeholder="Разделение ответственности по ШК">
+        <datalist id="fine-whys"></datalist>
+      </label>
+      <div class="row">
+        <button class="btn ghost danger-text" value="del" id="fn-del">Удалить</button>
         <button class="btn ghost" value="cancel" formnovalidate>Отмена</button>
         <button class="btn" value="save">Готово</button>
       </div>

@@ -2,6 +2,7 @@
  * Хранилище: всё лежит в localStorage одним объектом.
  * days: { 'YYYY-MM-DD': { t: id типа, amt?: сумма, note?: текст, got?: пришли ли деньги (ручная отметка) } }
  * spend: [{ id, m: 'YYYY-MM', name, amt, date?: 'YYYY-MM-DD', paid }]
+ * fines: [{ id, date: 'YYYY-MM-DD', amt, why }] — штрафы, вычитаются из заработка этого дня
  */
 (function () {
   const KEY = 'smeny.v1';
@@ -41,13 +42,24 @@
     ];
   }
 
+  // Штрафы из тарификатора WB на 13.12.2026
+  function seedFines() {
+    const why = 'Разделение ответственности по ШК';
+    return [
+      { id: 'f1', date: '2026-12-11', amt: 370.14, why },
+      { id: 'f2', date: '2026-12-12', amt: 27.43, why },
+      { id: 'f3', date: '2026-12-13', amt: 39.6, why },
+    ];
+  }
+
   function defaults() {
     return {
-      version: 2,
+      version: 3,
       settings: { goal: 55000, delay: 3, maxStreak: 4, countGot: false },
       types: DEFAULT_TYPES.map((t) => ({ ...t })),
       days: seedDays(),
       spend: seedSpend(),
+      fines: [],
     };
   }
 
@@ -64,6 +76,8 @@
       s.settings = { ...defaults().settings, ...s.settings };
       // переход со старой версии: траты появились во второй
       if (!Array.isArray(s.spend)) { s.spend = seedSpend(); s.version = 2; }
+      // штрафы появились в третьей
+      if (!Array.isArray(s.fines)) { s.fines = seedFines(); s.version = 3; }
       return s;
     } catch (e) {
       return defaults();

@@ -20,6 +20,8 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const todayKey = keyOf(now);
   const rub = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+  /** С копейками, если они есть: штрафы бывают 39,60 */
+  const rub2 = (n) => (Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + ' ₽';
   const plural = (n, a, b, c) => {
     const m10 = n % 10, m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return a;
@@ -29,13 +31,20 @@
 
   const typeById = (id) => state.types.find((t) => t.id === id);
 
-  function amountOf(key) {
+  /** Грязными: по ставке или своя сумма */
+  function grossOf(key) {
     const d = state.days[key];
     if (!d) return 0;
     if (typeof d.amt === 'number') return d.amt;
     const t = typeById(d.t);
     return t ? Number(t.pay) || 0 : 0;
   }
+  const finesOn = (key) => (state.fines || []).filter((f) => f.date === key);
+  const fineOf = (key) => finesOn(key).reduce((s, f) => s + (Number(f.amt) || 0), 0);
+  /** Чистыми: заработок дня минус штрафы этого дня */
+  const amountOf = (key) => Math.round((grossOf(key) - fineOf(key)) * 100) / 100;
+  /** Все дни, где есть деньги: смены и дни со штрафами */
+  const moneyKeys = () => [...new Set([...Object.keys(state.days), ...(state.fines || []).map((f) => f.date)])];
   const isShift = (key) => {
     const d = state.days[key];
     const t = d && typeById(d.t);
@@ -47,8 +56,8 @@
   /** Пришли ли деньги за день: ручная отметка важнее, иначе по дате выплаты */
   function isGot(key) {
     const d = state.days[key];
-    if (!d || !amountOf(key)) return false;
-    if (typeof d.got === 'boolean') return d.got;
+    if (!amountOf(key)) return false;
+    if (d && typeof d.got === 'boolean') return d.got;
     return keyOf(payDate(key)) <= todayKey;
   }
   const autoGot = (key) => keyOf(payDate(key)) <= todayKey;
@@ -61,7 +70,8 @@
     const total = keys.reduce((s, k) => s + amountOf(k), 0);
     const got = keys.filter(isGot).reduce((s, k) => s + amountOf(k), 0);
     const future = keys.filter((k) => !isGot(k));
-    return { total, got, coming: total - got, future };
+    const gross = keys.reduce((s, k) => s + grossOf(k), 0);
+    return { total, got, coming: total - got, future, gross, fines: gross - total };
   }
 
   const spendOf = (y, m) => (state.spend || []).filter((i) => i.m === ymOf(y, m));
@@ -113,7 +123,7 @@
   function payoutsIn(y, m) {
     const delay = Number(state.settings.delay) || 0;
     const map = new Map();
-    Object.keys(state.days).forEach((k) => {
+    moneyKeys().forEach((k) => {
       const a = amountOf(k);
       if (!a) return;
       const pd = addDays(parseKey(k), delay);
@@ -157,7 +167,8 @@
       const custom = d && typeof d.amt === 'number';
       const lab = custom ? fmtK(d.amt) : t ? esc(t.short || t.name) : '';
       const flags = (isGot(k) ? '<i class="got" title="Деньги пришли">✓</i>' : '') +
-        (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '');
+        (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
+        (fineOf(k) ? '<i class="fine" title="Штраф ' + rub(fineOf(k)) + '">−</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
       cell.innerHTML =
         '<span class="top"><span class="num">' + dt.getDate() + '</span>' + (flags ? '<span class="flags">' + flags + '</span>' : '') + '</span>' +
@@ -177,7 +188,8 @@
       .filter((x) => x.n);
     $('summary').innerHTML =
       '<div class="big"><b>' + shifts + '</b> ' + plural(shifts, 'смена', 'смены', 'смен') + '</div>' +
-      '<div class="big"><b>' + rub(earned) + '</b> заработок' +
+      '<div class="big"><b>' + rub(earned) + '</b> ' + (mo.fines ? 'чистыми' : 'заработок') +
+        (mo.fines ? '<small class="fine-text">штрафы −' + rub2(mo.fines) + '</small>' : '') +
         (earned ? '<small>пришло ' + rub(mo.got) + ' · ждём ' + rub(mo.coming) + '</small>' : '') + '</div>' +
       '<div class="chips">' + counts.map((x) => '<span class="chip"><i style="background:' + x.t.color + '"></i>' + esc(x.t.name) + ': ' + x.n + '</span>').join('') + '</div>';
 
@@ -212,7 +224,7 @@
     const diff = have - need;
     const perShift = (state.types.find((t) => t.isShift) || {}).pay || 0;
     const more = perShift && diff < 0 ? Math.ceil(-diff / perShift) : 0;
-    const left = mo.future.length;
+    const left = mo.future.filter(isShift).length;
     let verdict;
     if (!need) verdict = 'Все траты закрыты, дальше всё в плюс.';
     else if (diff >= 0) verdict = 'Хватает' + (diff ? ', сверху останется ' + rub(diff) : ' впритык') + '.';
@@ -420,8 +432,10 @@
     const cells = [
       [shifts.length, plural(shifts.length, 'смена', 'смены', 'смен') + ' в месяце'],
       [done + ' / ' + shifts.length, 'уже отработал'],
-      [rub(mo.total), 'заработок за месяц'],
-      [rub(avg), 'в среднем за смену'],
+      [rub(mo.total), 'чистыми за месяц'],
+      [rub(mo.gross), 'грязными'],
+      ['−' + rub2(mo.fines), 'штрафы за месяц'],
+      [rub(avg), 'в среднем за смену чистыми'],
       [off, plural(off, 'выходной', 'выходных', 'выходных')],
       [best, 'смен подряд максимум'],
     ];
@@ -458,6 +472,7 @@
     renderGoal();
     renderSpend();
     renderPayouts();
+    renderFines();
     renderFlow();
     renderStats();
   }
@@ -661,6 +676,64 @@
     state.settings.maxStreak = Math.max(1, Number($('set-streak').value) || 1);
     persist();
   }));
+
+  // ---------- штрафы ----------
+  const DEFAULT_WHY = 'Разделение ответственности по ШК';
+  function renderFines() {
+    const ym = ymOf(cur.y, cur.m);
+    const items = (state.fines || []).filter((f) => f.date.slice(0, 7) === ym)
+      .slice().sort((p, q) => (p.date < q.date ? 1 : -1));
+    const mo = money(cur.y, cur.m);
+    $('fines-total').textContent = items.length ? '−' + rub2(items.reduce((s, f) => s + (Number(f.amt) || 0), 0)) : '0 ₽';
+    $('fines-net').innerHTML = mo.gross || mo.fines
+      ? '<span>Грязными <b>' + rub(mo.gross) + '</b></span><span>Штрафы <b class="fine-text">−' + rub2(mo.fines) + '</b></span><span>Чистыми <b>' + rub(mo.total) + '</b></span>'
+      : '';
+    $('fines-list').innerHTML = items.length ? items.map((f) =>
+      '<li><button type="button" class="fine-row" data-fine="' + f.id + '"><span>' + dayMonth(f.date) +
+      '<small>' + esc(f.why || 'Штраф') + '</small></span><b class="fine-text">−' + rub2(f.amt) + '</b></button></li>').join('')
+      : '<li class="muted empty">Штрафов нет, красавчик. Если прилетит, впиши сюда, и чистый доход пересчитается сам.</li>';
+    const whys = [...new Set([DEFAULT_WHY, ...(state.fines || []).map((f) => f.why).filter(Boolean)])];
+    $('fine-whys').innerHTML = whys.map((w) => '<option value="' + esc(w) + '"></option>').join('');
+  }
+
+  let fineEditing = null;
+  function openFine(id) {
+    const f = (state.fines || []).find((x) => x.id === id);
+    fineEditing = f ? f.id : null;
+    $('fine-title').textContent = f ? 'Штраф' : 'Новый штраф';
+    $('fn-amt').value = f ? f.amt : '';
+    const inMonth = todayKey.slice(0, 7) === ymOf(cur.y, cur.m);
+    $('fn-date').value = f ? f.date : inMonth ? todayKey : ymOf(cur.y, cur.m) + '-01';
+    $('fn-why').value = f ? f.why || '' : DEFAULT_WHY;
+    $('fn-del').hidden = !f;
+    $('fine-dialog').showModal();
+  }
+  $('add-fine').addEventListener('click', () => openFine(null));
+  $('fines-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fine]'); if (b) openFine(b.dataset.fine);
+  });
+  $('fine-dialog').addEventListener('close', () => {
+    const v = $('fine-dialog').returnValue;
+    $('fine-dialog').returnValue = '';
+    if (!Array.isArray(state.fines)) state.fines = [];
+    if (v === 'del' && fineEditing) {
+      state.fines = state.fines.filter((f) => f.id !== fineEditing);
+      toast('Штраф удалён');
+    }
+    if (v === 'save') {
+      const amt = Math.round(Math.abs(Number(String($('fn-amt').value).replace(',', '.'))) * 100) / 100;
+      const date = $('fn-date').value;
+      if (amt && date) {
+        const why = $('fn-why').value.trim();
+        const f = fineEditing && state.fines.find((x) => x.id === fineEditing);
+        if (f) Object.assign(f, { amt, date, why });
+        else state.fines.push({ id: 'f' + Date.now().toString(36), amt, date, why });
+        toast('Минус ' + rub2(amt) + ', чистый доход пересчитан');
+      }
+    }
+    fineEditing = null;
+    persist();
+  });
 
   // ---------- мелочи ----------
   let tt;

@@ -121,3 +121,34 @@ test('деньги по дням: в минус не уходим, а с дор�
   await page.locator('#spend-dialog button[value="save"]').click();
   await expect(page.locator('#flow-note')).toContainText('18 декабря уйдёшь в минус');
 });
+
+test('штрафы: вписал, чистый доход пересчитался, удалил, вернулся', async ({ page }) => {
+  await expect(page.locator('#summary')).toContainText('65 000 ₽');
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#add-fine').click();
+  await page.locator('#fn-amt').fill('370,14');
+  await page.locator('#fn-date').fill('2026-12-13');
+  await expect(page.locator('#fn-why')).toHaveValue('Разделение ответственности по ШК');
+  await page.locator('#fine-dialog button[value="save"]').click();
+  await expect(page.locator('#fines-list')).toContainText('−370,14 ₽');
+  await expect(page.locator('#fines-net')).toContainText('64 630 ₽');
+  await expect(day(page, 13).locator('.fine')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('#summary')).toContainText('64 630 ₽');
+  await expect(page.locator('#summary')).toContainText('штрафы −370,14 ₽');
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('[data-fine]').first().click();
+  await page.locator('#fn-del').click();
+  await expect(page.locator('#fines-list')).toContainText('Штрафов нет');
+  await page.locator('#tabbar [data-go="plan"]').click();
+  await expect(page.locator('#summary')).toContainText('65 000 ₽');
+});
+
+test('старые данные без штрафов получают штрафы из тарификатора', async ({ page }) => {
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('smeny.v1') || 'null') || window.Store.defaults();
+    delete s.fines; localStorage.setItem('smeny.v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await expect(page.locator('#summary')).toContainText('штрафы −437,17 ₽');
+});
