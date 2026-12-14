@@ -181,3 +181,16 @@ test('настройки открываются без фокуса на пол�
   const sizes = await page.$$eval('#settings input[type="text"], #settings input[type="number"]', els => els.map(e => parseFloat(getComputedStyle(e).fontSize)));
   for (const s of sizes) expect(s).toBeGreaterThanOrEqual(16);
 });
+
+test('штраф списывается с первой выплаты после его дня, без отдельного минуса', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#add-fine').click();
+  await page.locator('#fn-amt').fill('2000');
+  await page.locator('#fn-date').fill('2026-12-17');
+  await page.locator('#fine-dialog button[value="save"]').click();
+  const row = page.locator('#payouts li', { hasText: '18 декабря' });
+  await expect(row).toContainText('3 000 ₽');
+  await expect(page.locator('#payouts li', { hasText: '17 декабря' })).toContainText('5 000 ₽');
+  await expect(page.locator('#payouts')).not.toContainText('-2 000');
+  await expect(day(page, 17).locator('.fine')).toHaveCount(1);
+});

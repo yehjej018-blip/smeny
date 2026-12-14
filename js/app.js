@@ -41,8 +41,35 @@
     return t ? Number(t.pay) || 0 : 0;
   }
   const finesOn = (key) => (state.fines || []).filter((f) => f.date === key);
-  const fineOf = (key) => finesOn(key).reduce((s, f) => s + (Number(f.amt) || 0), 0);
-  /** Чистыми: заработок дня минус штрафы этого дня */
+  /** Сумма штрафов, записанных на этот день (для отметки в клетке) */
+  const finesDated = (key) => finesOn(key).reduce((s, f) => s + (Number(f.amt) || 0), 0);
+  /**
+   * Куда списывается штраф: из первой выплаты, которая приходит после дня штрафа.
+   * Если выплата меньше штрафа, остаток уходит в следующую. Если смен впереди нет,
+   * штраф висит на своей дате.
+   */
+  let fineCache = null;
+  function fineAlloc() {
+    if (fineCache) return fineCache;
+    const map = new Map();
+    const pays = Object.keys(state.days).filter((k) => grossOf(k) > 0)
+      .map((k) => ({ k, pay: keyOf(addDays(parseKey(k), Number(state.settings.delay) || 0)), left: grossOf(k) }))
+      .sort((a, b) => (a.pay < b.pay ? -1 : a.pay > b.pay ? 1 : a.k < b.k ? -1 : 1));
+    const add = (k, v) => map.set(k, Math.round(((map.get(k) || 0) + v) * 100) / 100);
+    (state.fines || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((f) => {
+      let rest = Number(f.amt) || 0;
+      for (const p of pays) {
+        if (rest <= 0) break;
+        if (p.pay <= f.date || p.left <= 0) continue;
+        const take = Math.min(p.left, rest);
+        p.left -= take; rest -= take; add(p.k, take);
+      }
+      if (rest > 0) add(f.date, rest);
+    });
+    return (fineCache = map);
+  }
+  const fineOf = (key) => fineAlloc().get(key) || 0;
+  /** Чистыми: заработок дня минус штрафы, списанные с его выплаты */
   const amountOf = (key) => Math.round((grossOf(key) - fineOf(key)) * 100) / 100;
   /** Все дни, где есть деньги: смены и дни со штрафами */
   const moneyKeys = () => [...new Set([...Object.keys(state.days), ...(state.fines || []).map((f) => f.date)])];
@@ -189,7 +216,7 @@
       const mf = mr ? (k === mr.from ? PH.flag : '') + (k === mr.to ? PH.trophy : '') : '';
       const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">' + PH.check + '</i>' : '') +
         (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
-        (fineOf(k) ? '<i class="fine" title="Штраф ' + rub(fineOf(k)) + '">−</i>' : '');
+        (finesDated(k) ? '<i class="fine" title="Штраф ' + rub(finesDated(k)) + '">−</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
       cell.innerHTML =
         '<span class="top"><span class="num">' + dt.getDate() + '</span>' + (flags ? '<span class="flags">' + flags + '</span>' : '') + '</span>' +
@@ -491,6 +518,7 @@
   });
 
   function render() {
+    fineCache = null;
     renderGrid();
     renderSummary();
     renderPalette();
