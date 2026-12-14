@@ -174,8 +174,10 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border-top: 1px solid rgba(255,255,255,.06); }
 .tabbar button { flex: 1; max-width: 140px; border: 0; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 6px 0 4px; border-radius: 14px; font-size: 11px; font-weight: 600; cursor: pointer; transition: color .15s, background .15s; }
-.tabbar svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
-.tabbar svg .f { fill: currentColor; stroke: none; }
+.tabbar svg, .tabbar svg.ph { width: 26px; height: 26px; transition: transform .2s; }
+.tabbar svg.on { display: none; }
+.tabbar button.on svg.on { display: block; }
+.tabbar button.on svg.off { display: none; }
 .tabbar button.on { color: #b48cff; background: rgba(123,63,228,.14); }
 .tabbar button.on svg { transform: translateY(-1px) scale(1.06); }
 .tab:not([hidden]) { animation: tabIn .22s ease-out; }
@@ -269,3 +271,15 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
 .mr-bar { height: 6px; border-radius: 99px; background: var(--cell); margin-top: 8px; overflow: hidden; }
 .mr-bar i { display: block; height: 100%; background: var(--mar); border-radius: 99px; }
 .day .mf { font-size: 11px; line-height: 1; }
+
+/* ---------- иконки Phosphor ---------- */
+svg.ph { width: 1em; height: 1em; display: block; flex: none; }
+.icon-btn svg.ph { width: 22px; height: 22px; margin: auto; }
+.mr-top .icon-btn svg.ph, .type-row .del svg.ph { width: 16px; height: 16px; }
+.swatch i.ico { background: none; width: 16px; height: 16px; font-style: normal; font-size: 16px; display: inline-flex; }
+.swatch i.mar-ico { color: #ff6a2b; }
+.day .got svg.ph { width: 11px; height: 11px; }
+.day .mf { display: inline-flex; gap: 1px; }
+.day .mf svg.ph { width: 14px; height: 14px; }
+.tick svg.ph { width: 14px; height: 14px; margin: auto; }
+.icon-btn { color: var(--text); }

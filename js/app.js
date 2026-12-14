@@ -22,6 +22,7 @@
   const rub = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₽';
   /** С копейками, если они есть: штрафы бывают 39,60 */
   const rub2 = (n) => (Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + ' ₽';
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const plural = (n, a, b, c) => {
     const m10 = n % 10, m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return a;
@@ -185,8 +186,8 @@
       if (k === marStart) cell.classList.add('mar-pick');
       const custom = d && typeof d.amt === 'number';
       const lab = custom ? fmtK(d.amt) : t ? esc(t.short || t.name) : '';
-      const mf = mr ? (k === mr.from ? '🏁' : '') + (k === mr.to ? '🏆' : '') : '';
-      const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">✓</i>' : '') +
+      const mf = mr ? (k === mr.from ? PH.flag : '') + (k === mr.to ? PH.trophy : '') : '';
+      const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">' + PH.check + '</i>' : '') +
         (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
         (fineOf(k) ? '<i class="fine" title="Штраф ' + rub(fineOf(k)) + '">−</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
@@ -228,9 +229,9 @@
     const items = state.types.map((t) =>
       '<button type="button" class="swatch' + (brush === t.id ? ' on' : '') + '" data-brush="' + t.id + '">' +
       '<i style="background:' + t.color + '"></i>' + esc(t.name) + '</button>');
-    items.push('<button type="button" class="swatch' + (brush === 'marathon' ? ' on' : '') + '" data-brush="marathon"><i class="mar-i"></i>Марафон</button>');
-    items.push('<button type="button" class="swatch' + (brush === 'erase' ? ' on' : '') + '" data-brush="erase"><i class="erase"></i>Ластик</button>');
-    items.push('<button type="button" class="swatch' + (brush === 'edit' ? ' on' : '') + '" data-brush="edit"><i class="edit">✎</i>Детали</button>');
+    items.push('<button type="button" class="swatch' + (brush === 'marathon' ? ' on' : '') + '" data-brush="marathon"><i class="ico mar-ico">' + PH.run + '</i>Марафон</button>');
+    items.push('<button type="button" class="swatch' + (brush === 'erase' ? ' on' : '') + '" data-brush="erase"><i class="ico">' + PH.eraser + '</i>Ластик</button>');
+    items.push('<button type="button" class="swatch' + (brush === 'edit' ? ' on' : '') + '" data-brush="edit"><i class="ico">' + PH.pencil + '</i>Детали</button>');
     p.innerHTML = items.join('');
   }
 
@@ -280,7 +281,7 @@
         : c && c.ok ? '<span class="st ok">' + (i.date ? 'успеваешь к ' + dayMonth(i.date) : 'хватает') + '</span>'
         : '<span class="st bad">' + (i.date ? 'к ' + dayMonth(i.date) + ' ' : '') + 'не хватит ' + rub(c ? c.short : i.amt) + '</span>';
       return '<li class="sp' + (i.paid ? ' paid' : '') + '" data-id="' + i.id + '">' +
-        '<button type="button" class="tick" data-tick="' + i.id + '" aria-label="Оплачено">' + (i.paid ? '✓' : '') + '</button>' +
+        '<button type="button" class="tick" data-tick="' + i.id + '" aria-label="Оплачено">' + (i.paid ? PH.check : '') + '</button>' +
         '<button type="button" class="sp-body" data-edit="' + i.id + '"><span class="sp-name">' + esc(i.name) + '</span>' + status + '</button>' +
         '<b class="sp-amt">' + rub(i.amt) + '</b></li>';
     }).join('') : '<li class="muted empty">Добавь, на что копишь: квартира, подарки. Цель посчитается сама.</li>';
@@ -444,24 +445,24 @@
     const freeDay = next ? keyOf(addDays(parseKey(next), streak)) : null;
     const pays = [];
     for (let i = 0; i < 3; i++) { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); pays.push(...payoutsIn(d.getFullYear(), d.getMonth())); }
-    const np = pays.find(([k]) => k >= todayKey);
+    const np = pays.find(([k, e]) => k >= todayKey && e.sum > 0);
     const wd = (k) => WD_LONG[(parseKey(k).getDay() + 6) % 7];
     $('next-card').innerHTML = next
-      ? '<div class="nc-main"><span class="muted">Следующая смена</span><b>' + relDay(next) + '</b><small>' + dayMonth(next) + ', ' + wd(next) + '</small></div>' +
-        '<div class="nc-side"><div><b>' + streak + ' ' + plural(streak, 'смена', 'смены', 'смен') + ' подряд</b><span>выходной ' + dayMonth(freeDay) + '</span></div>' +
-        (np ? '<div><b>' + rub(np[1].sum) + '</b><span>придёт ' + dayMonth(np[0]) + '</span></div>' : '') + '</div>'
-      : '<div class="nc-main"><span class="muted">Следующая смена</span><b>не стоит</b><small>Расставь смены на вкладке «График»</small></div>';
+      ? '<div class="nc-main"><span class="muted">Следующая смена</span><b>' + cap(relDay(next)) + '</b><small>' + dayMonth(next) + ', ' + wd(next) + '</small></div>' +
+        '<div class="nc-side"><div><b>' + streak + ' ' + plural(streak, 'смена', 'смены', 'смен') + ' подряд</b><span>Выходной ' + dayMonth(freeDay) + '</span></div>' +
+        (np ? '<div><b>' + rub(np[1].sum) + '</b><span>Придёт ' + dayMonth(np[0]) + '</span></div>' : '') + '</div>'
+      : '<div class="nc-main"><span class="muted">Следующая смена</span><b>Не стоит</b><small>Расставь смены на вкладке «График»</small></div>';
 
     const avg = shifts.length ? mo.total / shifts.length : 0;
     const cells = [
-      [shifts.length, plural(shifts.length, 'смена', 'смены', 'смен') + ' в месяце'],
-      [done + ' / ' + shifts.length, 'уже отработал'],
-      [rub(mo.total), 'чистыми за месяц'],
-      [rub(mo.gross), 'грязными'],
-      ['−' + rub2(mo.fines), 'штрафы за месяц'],
-      [rub(avg), 'в среднем за смену чистыми'],
-      [off, plural(off, 'выходной', 'выходных', 'выходных')],
-      [best, 'смен подряд максимум'],
+      [shifts.length, cap(plural(shifts.length, 'смена', 'смены', 'смен')) + ' в месяце'],
+      [done + ' / ' + shifts.length, 'Уже отработал'],
+      [rub(mo.total), 'Чистыми за месяц'],
+      [rub(mo.gross), 'Грязными'],
+      [(mo.fines ? '−' : '') + rub2(mo.fines), 'Штрафы за месяц'],
+      [rub(avg), 'В среднем за смену чистыми'],
+      [off, cap(plural(off, 'выходной', 'выходных', 'выходных'))],
+      [best, 'Смен подряд максимум'],
     ];
     $('stat-grid').innerHTML = cells.map(([b, s]) => '<div class="st-cell"><b>' + b + '</b><span>' + s + '</span></div>').join('');
 
@@ -650,7 +651,7 @@
       '<div class="type-row" data-i="' + i + '">' +
       '<input type="color" value="' + t.color + '" data-f="color" aria-label="Цвет">' +
       '<input type="text" value="' + esc(t.name) + '" data-f="name" maxlength="16" aria-label="Название" placeholder="Название">' +
-      '<button type="button" class="icon-btn del" data-del="' + i + '" aria-label="Удалить тип">✕</button>' +
+      '<button type="button" class="icon-btn del" data-del="' + i + '" aria-label="Удалить тип">' + PH.x + '</button>' +
       '<div class="sub">' +
       '<input type="text" value="' + esc(t.short || '') + '" data-f="short" maxlength="10" aria-label="Подпись в клетке" placeholder="Подпись в клетке">' +
       '<input type="number" value="' + (t.pay || 0) + '" data-f="pay" min="0" step="100" inputmode="numeric" aria-label="Ставка, ₽" placeholder="₽">' +
@@ -809,7 +810,7 @@
       return '<li class="mr" style="--mar:' + (r.color || MAR_COLOR) + '"><div class="mr-top"><span><b>' + rangeLabel(r.from, r.to) + '</b>' +
         '<small>' + ks.length + ' ' + plural(ks.length, 'день', 'дня', 'дней') + ', ' + n + ' ' + plural(n, 'смена', 'смены', 'смен') + (done ? ', пройдено ' + done : '') + '</small></span>' +
         '<b class="mr-sum">' + rub(sum) + '</b>' +
-        '<button type="button" class="icon-btn del" data-mdel="' + r.id + '" aria-label="Удалить марафон">✕</button></div>' +
+        '<button type="button" class="icon-btn del" data-mdel="' + r.id + '" aria-label="Удалить марафон">' + PH.x + '</button></div>' +
         '<div class="mr-bar"><i style="width:' + pct + '%"></i></div></li>';
     }).join('') + '</ul>';
   }

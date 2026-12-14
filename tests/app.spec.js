@@ -102,9 +102,9 @@ test('нижнее меню: вкладки переключаются и зап
 
 test('итоги: следующая смена и счётчики', async ({ page }) => {
   await page.locator('#tabbar [data-go="stats"]').click();
-  await expect(page.locator('#next-card')).toContainText('послезавтра');
+  await expect(page.locator('#next-card')).toContainText('Послезавтра');
   await expect(page.locator('#next-card')).toContainText('13 декабря');
-  await expect(page.locator('#next-card')).toContainText('выходной 16 декабря');
+  await expect(page.locator('#next-card')).toContainText('Выходной 16 декабря');
   await expect(page.locator('#stat-grid')).toContainText('0 / 13');
   await expect(page.locator('#stat-grid')).toContainText('5 000 ₽');
   await expect(page.locator('.mc.on .mc-v')).toHaveText('65к');

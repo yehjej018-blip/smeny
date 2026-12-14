@@ -4,11 +4,12 @@
  * дальше отдаём из кэша и тихо обновляем его в фоне (stale-while-revalidate).
  * При изменении файлов достаточно поднять версию CACHE.
  */
-const CACHE = 'smeny-v7';
+const CACHE = 'smeny-v8';
 const ASSETS = [
   './',
   './index.html',
   './css/style.css',
+  './js/icons.js',
   './js/store.js',
   './js/app.js',
   './manifest.webmanifest',
