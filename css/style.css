@@ -254,10 +254,8 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
 #fn-del[hidden] { display: none; }
 
 /* ---------- марафоны ---------- */
-.day.mar { box-shadow: inset 0 0 0 3px var(--mar); }
-.day.mar:not(.filled) { background: color-mix(in srgb, var(--mar) 22%, var(--cell)); }
-.day.mar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--mar); }
-.day.mar.today { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px var(--mar); }
+.day.mar { box-shadow: inset 0 0 0 3px #b8400c; }
+.day.mar.today { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px #b8400c; }
 .day.mar-pick { box-shadow: inset 0 0 0 3px #ff6a2b; animation: marpick 1s ease-in-out infinite alternate; }
 @keyframes marpick { from { filter: brightness(1); } to { filter: brightness(1.35); } }
 .swatch i.mar-i { background: repeating-linear-gradient(90deg, #ff6a2b 0 4px, #ffb38a 4px 8px); }

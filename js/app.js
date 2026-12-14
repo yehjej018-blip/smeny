@@ -177,6 +177,8 @@
       if (mr) {
         cell.classList.add('mar');
         cell.style.setProperty('--mar', mr.color || MAR_COLOR);
+        cell.style.background = mr.color || MAR_COLOR;
+        cell.style.color = '#ffffff';
         if (k === mr.from) cell.classList.add('mar-a');
         if (k === mr.to) cell.classList.add('mar-b');
       } else if (bad.has(k)) cell.classList.add('over');
