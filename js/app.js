@@ -51,6 +51,16 @@
     return !!(t && t.isShift);
   };
 
+  // ---------- марафоны ----------
+  const MAR_COLOR = '#ff6a2b';
+  let marStart = null; // первый тап в режиме марафона
+  const marathons = () => state.marathons || (state.marathons = []);
+  const marOf = (key) => marathons().find((r) => r.from <= key && key <= r.to);
+  const rangeLabel = (a, b) => { const x = parseKey(a), y = parseKey(b);
+    return x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear()
+      ? (a === b ? dayMonth(a) : x.getDate() + '–' + dayMonth(b)) : dayMonth(a) + ' – ' + dayMonth(b); };
+  const rangeKeys = (from, to) => { const out = []; for (let d = parseKey(from); keyOf(d) <= to; d = addDays(d, 1)) out.push(keyOf(d)); return out; };
+
   const ymOf = (y, m) => y + '-' + pad(m + 1);
   const payDate = (key) => addDays(parseKey(key), Number(state.settings.delay) || 0);
   /** Пришли ли деньги за день: ручная отметка важнее, иначе по дате выплаты */
@@ -163,10 +173,18 @@
       cell.setAttribute('aria-label', dt.getDate() + ' ' + MONTHS_GEN[m] + (t ? ', ' + t.name : ''));
       if (t) { cell.style.background = t.color; cell.classList.add('filled'); cell.style.color = textColor(t.color); }
       if (k === todayKey) cell.classList.add('today');
-      if (bad.has(k)) cell.classList.add('over');
+      const mr = marOf(k);
+      if (mr) {
+        cell.classList.add('mar');
+        cell.style.setProperty('--mar', mr.color || MAR_COLOR);
+        if (k === mr.from) cell.classList.add('mar-a');
+        if (k === mr.to) cell.classList.add('mar-b');
+      } else if (bad.has(k)) cell.classList.add('over');
+      if (k === marStart) cell.classList.add('mar-pick');
       const custom = d && typeof d.amt === 'number';
       const lab = custom ? fmtK(d.amt) : t ? esc(t.short || t.name) : '';
-      const flags = (isGot(k) ? '<i class="got" title="Деньги пришли">✓</i>' : '') +
+      const mf = mr ? (k === mr.from ? '🏁' : '') + (k === mr.to ? '🏆' : '') : '';
+      const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">✓</i>' : '') +
         (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
         (fineOf(k) ? '<i class="fine" title="Штраф ' + rub(fineOf(k)) + '">−</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
@@ -194,7 +212,10 @@
       '<div class="chips">' + counts.map((x) => '<span class="chip"><i style="background:' + x.t.color + '"></i>' + esc(x.t.name) + ': ' + x.n + '</span>').join('') + '</div>';
 
     const bad = [...longStreakDays()].filter((k) => keys.includes(k));
-    $('hint').textContent = bad.length
+    const badOut = bad.filter((k) => !marOf(k));
+    $('hint').textContent = brush === 'marathon'
+      ? (marStart ? 'Начало ' + dayMonth(marStart) + '. Теперь тапни день конца марафона.' : 'Марафон: тапни день начала, потом день конца. Тап по марафону удалит его.')
+      : badOut.length
       ? 'Красная рамка: больше ' + state.settings.maxStreak + ' смен подряд, тяжеловато.'
       : brush === 'edit' ? 'Режим деталей: тапни день, чтобы добавить сумму или заметку.'
       : 'Выбери тип снизу и тапай по дням. Повторный тап снимает. Долгое нажатие открывает детали.';
@@ -205,6 +226,7 @@
     const items = state.types.map((t) =>
       '<button type="button" class="swatch' + (brush === t.id ? ' on' : '') + '" data-brush="' + t.id + '">' +
       '<i style="background:' + t.color + '"></i>' + esc(t.name) + '</button>');
+    items.push('<button type="button" class="swatch' + (brush === 'marathon' ? ' on' : '') + '" data-brush="marathon"><i class="mar-i"></i>Марафон</button>');
     items.push('<button type="button" class="swatch' + (brush === 'erase' ? ' on' : '') + '" data-brush="erase"><i class="erase"></i>Ластик</button>');
     items.push('<button type="button" class="swatch' + (brush === 'edit' ? ' on' : '') + '" data-brush="edit"><i class="edit">✎</i>Детали</button>');
     p.innerHTML = items.join('');
@@ -473,6 +495,7 @@
     renderSpend();
     renderPayouts();
     renderFines();
+    renderMarathons();
     renderFlow();
     renderStats();
   }
@@ -481,6 +504,7 @@
   function paint(key) {
     if (brush === 'edit') return openDay(key);
     if (brush === 'erase') { delete state.days[key]; return persist(); }
+    if (brush === 'marathon') return markMarathon(key);
     const d = state.days[key];
     if (d && d.t === brush) {
       delete state.days[key];
@@ -554,7 +578,8 @@
   $('palette').addEventListener('click', (e) => {
     const b = e.target.closest('[data-brush]'); if (!b) return;
     brush = b.dataset.brush;
-    renderPalette(); renderSummary();
+    marStart = null;
+    renderPalette(); renderSummary(); renderGrid();
   });
 
   $('goal').addEventListener('click', (e) => {
@@ -733,6 +758,65 @@
     }
     fineEditing = null;
     persist();
+  });
+
+  // ---------- марафоны: логика ----------
+  function markMarathon(key) {
+    if (navigator.vibrate) navigator.vibrate(8);
+    if (!marStart) {
+      const hit = marOf(key);
+      if (hit) {
+        if (confirm('Удалить марафон ' + rangeLabel(hit.from, hit.to) + '?')) {
+          state.marathons = marathons().filter((r) => r !== hit);
+          toast('Марафон удалён');
+          return persist();
+        }
+        return;
+      }
+      marStart = key;
+      renderGrid(); renderSummary();
+      return;
+    }
+    let from = marStart, to = key;
+    if (from > to) [from, to] = [to, from];
+    marStart = null;
+    // пересекающиеся марафоны сливаются в один
+    const over = marathons().filter((r) => r.from <= to && from <= r.to);
+    over.forEach((r) => { if (r.from < from) from = r.from; if (r.to > to) to = r.to; });
+    state.marathons = marathons().filter((r) => !over.includes(r));
+    state.marathons.push({ id: 'm' + Date.now().toString(36), from, to, name: 'Марафон', color: MAR_COLOR });
+    const ks = rangeKeys(from, to);
+    const n = ks.filter(isShift).length;
+    toast('Марафон ' + rangeLabel(from, to) + ': ' + n + ' ' + plural(n, 'смена', 'смены', 'смен') + ', ' + rub(ks.reduce((s, k) => s + amountOf(k), 0)));
+    persist();
+  }
+
+  function renderMarathons() {
+    const ym = ymOf(cur.y, cur.m);
+    const items = marathons().filter((r) => r.from.slice(0, 7) <= ym && ym <= r.to.slice(0, 7))
+      .slice().sort((p, q) => (p.from < q.from ? -1 : 1));
+    const box = $('marathons');
+    if (!items.length) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="card-head"><span>Марафоны</span></div><ul>' + items.map((r) => {
+      const ks = rangeKeys(r.from, r.to);
+      const n = ks.filter(isShift).length;
+      const sum = ks.reduce((s, k) => s + amountOf(k), 0);
+      const done = ks.filter((k) => isShift(k) && k < todayKey).length;
+      const pct = n ? Math.round((done / n) * 100) : 0;
+      return '<li class="mr" style="--mar:' + (r.color || MAR_COLOR) + '"><div class="mr-top"><span><b>' + rangeLabel(r.from, r.to) + '</b>' +
+        '<small>' + ks.length + ' ' + plural(ks.length, 'день', 'дня', 'дней') + ', ' + n + ' ' + plural(n, 'смена', 'смены', 'смен') + (done ? ', пройдено ' + done : '') + '</small></span>' +
+        '<b class="mr-sum">' + rub(sum) + '</b>' +
+        '<button type="button" class="icon-btn del" data-mdel="' + r.id + '" aria-label="Удалить марафон">✕</button></div>' +
+        '<div class="mr-bar"><i style="width:' + pct + '%"></i></div></li>';
+    }).join('') + '</ul>';
+  }
+  $('marathons').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mdel]'); if (!b) return;
+    const r = marathons().find((x) => x.id === b.dataset.mdel); if (!r) return;
+    if (!confirm('Удалить марафон ' + rangeLabel(r.from, r.to) + '?')) return;
+    state.marathons = marathons().filter((x) => x !== r);
+    toast('Марафон удалён'); persist();
   });
 
   // ---------- мелочи ----------

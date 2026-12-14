@@ -152,3 +152,23 @@ test('старые данные без штрафов получают штра�
   await page.reload();
   await expect(page.locator('#summary')).toContainText('штрафы −3 363,27 ₽');
 });
+
+test('марафон: тап начала и конца красит дни, тап по марафону удаляет', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.locator('[data-brush="marathon"]').click();
+  await day(page, 17).click();
+  await expect(day(page, 17)).toHaveClass(/mar-pick/);
+  await day(page, 20).click();
+  for (const n of [17, 18, 19, 20]) await expect(day(page, n)).toHaveClass(/\bmar\b/);
+  await expect(day(page, 21)).not.toHaveClass(/\bmar\b/);
+  await expect(day(page, 18)).toContainText('смена');
+  await expect(page.locator('#marathons')).toContainText('17–20 декабря');
+  await expect(page.locator('#marathons')).toContainText('4 смены');
+  await expect(page.locator('#marathons')).toContainText('20 000 ₽');
+  await page.reload();
+  await expect(day(page, 19)).toHaveClass(/\bmar\b/);
+  await page.locator('[data-brush="marathon"]').click();
+  await day(page, 19).click();
+  await expect(day(page, 19)).not.toHaveClass(/\bmar\b/);
+  await expect(page.locator('#marathons')).toBeHidden();
+});
