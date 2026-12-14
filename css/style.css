@@ -157,7 +157,7 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
 .type-row .sub { grid-area: s; display: grid; grid-template-columns: 1fr 96px auto; gap: 8px; align-items: center; }
 .type-row input[type="color"] { grid-area: c; width: 40px; height: 40px; border: 0; padding: 0; background: none; border-radius: 10px; cursor: pointer; }
 .type-row [data-f="name"] { grid-area: n; }
-.type-row input[type="text"], .type-row input[type="number"] { padding: 8px 10px !important; font-size: 15px; background: var(--card) !important; }
+.type-row input[type="text"], .type-row input[type="number"] { padding: 8px 10px !important; font-size: 16px; background: var(--card) !important; }
 .type-row .chk { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .type-row .del { grid-area: d; width: 34px; height: 34px; font-size: 14px; background: var(--card); }
 
@@ -283,3 +283,7 @@ svg.ph { width: 1em; height: 1em; display: block; flex: none; }
 .day .mf svg.ph { width: 14px; height: 14px; }
 .tick svg.ph { width: 14px; height: 14px; margin: auto; }
 .icon-btn { color: var(--text); }
+
+/* iOS не зумит поле, если шрифт от 16px */
+input, select, textarea { font-size: 16px; }
+.type-row input[type="text"], .type-row input[type="number"] { font-size: 16px !important; }

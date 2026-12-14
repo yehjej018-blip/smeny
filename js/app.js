@@ -211,7 +211,7 @@
       '<div class="big"><b>' + shifts + '</b> ' + plural(shifts, 'смена', 'смены', 'смен') + '</div>' +
       '<div class="big"><b>' + rub(earned) + '</b> ' + (mo.fines ? 'чистыми' : 'заработок') +
         (mo.fines ? '<small class="fine-text">штрафы −' + rub2(mo.fines) + '</small>' : '') +
-        (earned ? '<small>пришло ' + rub(mo.got) + ' · ждём ' + rub(mo.coming) + '</small>' : '') + '</div>' +
+        (earned ? '<small>Пришло ' + rub(mo.got) + ' · ждём ' + rub(mo.coming) + '</small>' : '') + '</div>' +
       '<div class="chips">' + counts.map((x) => '<span class="chip"><i style="background:' + x.t.color + '"></i>' + esc(x.t.name) + ': ' + x.n + '</span>').join('') + '</div>';
 
     const bad = [...longStreakDays()].filter((k) => keys.includes(k));
@@ -277,9 +277,9 @@
     $('spend-total').textContent = items.length ? rub(paid) + ' из ' + rub(total) : '';
     $('spend-list').innerHTML = items.length ? items.map((i) => {
       const c = cov.get(i.id);
-      const status = i.paid ? '<span class="st done">оплачено</span>'
-        : c && c.ok ? '<span class="st ok">' + (i.date ? 'успеваешь к ' + dayMonth(i.date) : 'хватает') + '</span>'
-        : '<span class="st bad">' + (i.date ? 'к ' + dayMonth(i.date) + ' ' : '') + 'не хватит ' + rub(c ? c.short : i.amt) + '</span>';
+      const status = i.paid ? '<span class="st done">Оплачено</span>'
+        : c && c.ok ? '<span class="st ok">' + (i.date ? 'Успеваешь к ' + dayMonth(i.date) : 'Хватает') + '</span>'
+        : '<span class="st bad">' + (i.date ? 'К ' + dayMonth(i.date) + ' не хватит ' : 'Не хватит ') + rub(c ? c.short : i.amt) + '</span>';
       return '<li class="sp' + (i.paid ? ' paid' : '') + '" data-id="' + i.id + '">' +
         '<button type="button" class="tick" data-tick="' + i.id + '" aria-label="Оплачено">' + (i.paid ? PH.check : '') + '</button>' +
         '<button type="button" class="sp-body" data-edit="' + i.id + '"><span class="sp-name">' + esc(i.name) + '</span>' + status + '</button>' +
@@ -295,7 +295,7 @@
           const d = parseKey(k);
           const got = e.keys.every(isGot);
           return '<li class="' + (got ? 'got' : '') + '"><span>' + d.getDate() + ' ' + MONTHS_GEN[d.getMonth()] + ', ' + WD_LONG[(d.getDay() + 6) % 7] +
-            '<small>' + (got ? 'пришло' : 'за ' + e.from.join(', ')) + '</small></span><b>' + rub(e.sum) + '</b></li>';
+            '<small>' + (got ? 'Пришло' : 'За ' + e.from.join(', ')) + '</small></span><b>' + rub(e.sum) + '</b></li>';
         }).join('')
       : '<li class="muted">В этом месяце выплат нет</li>';
   }
@@ -534,6 +534,7 @@
     $('day-got-hint').textContent = 'по графику ' + dayMonth(keyOf(payDate(key)));
     $('day-got-row').hidden = !amountOf(key) && !(d.t && (typeById(d.t) || {}).pay);
     $('day-dialog').showModal();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
 
   $('day-types').addEventListener('change', () => {
@@ -666,6 +667,8 @@
     $('set-streak').value = state.settings.maxStreak;
     renderTypes();
     $('settings').showModal();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $('settings').scrollTop = 0;
   });
 
   $('types-list').addEventListener('input', (e) => {
@@ -735,6 +738,7 @@
     $('fn-why').value = f ? f.why || '' : DEFAULT_WHY;
     $('fn-del').hidden = !f;
     $('fine-dialog').showModal();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   $('add-fine').addEventListener('click', () => openFine(null));
   $('fines-list').addEventListener('click', (e) => {

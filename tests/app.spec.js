@@ -62,7 +62,7 @@ test('цель считает только будущие деньги, приш
   await page.locator('.swatch[data-brush="shift"]').click();
   await day(page, 3).click();
   await expect(day(page, 3).locator('.got')).toHaveCount(1);
-  await expect(page.locator('#summary')).toContainText('пришло 5 000 ₽');
+  await expect(page.locator('#summary')).toContainText('Пришло 5 000 ₽');
   await expect(page.locator('#goal')).toContainText('65 000 ₽');
   await page.locator('.seg [data-got="1"]').click();
   await expect(page.locator('#goal')).toContainText('считаю в цели');
@@ -171,4 +171,13 @@ test('марафон: тап начала и конца красит дни, т�
   await day(page, 19).click();
   await expect(day(page, 19)).not.toHaveClass(/\bmar\b/);
   await expect(page.locator('#marathons')).toBeHidden();
+});
+
+test('настройки открываются без фокуса на поле, поля не мельче 16px', async ({ page }) => {
+  await page.locator('#open-settings, [aria-label="Настройки"]').first().click();
+  await expect(page.locator('#settings')).toBeVisible();
+  const tag = await page.evaluate(() => document.activeElement && document.activeElement.tagName);
+  expect(tag).not.toBe('INPUT');
+  const sizes = await page.$$eval('#settings input[type="text"], #settings input[type="number"]', els => els.map(e => parseFloat(getComputedStyle(e).fontSize)));
+  for (const s of sizes) expect(s).toBeGreaterThanOrEqual(16);
 });
