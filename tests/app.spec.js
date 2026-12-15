@@ -194,3 +194,17 @@ test('штраф списывается с первой выплаты посл�
   await expect(page.locator('#payouts')).not.toContainText('-2 000');
   await expect(day(page, 17).locator('.fine')).toHaveCount(1);
 });
+
+test('возврат приходит плюсом с первой выплатой после его дня', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#add-fine').click();
+  await page.locator('#fn-kind [data-kind="back"]').click();
+  await expect(page.locator('#fine-title')).toHaveText('Новый возврат');
+  await page.locator('#fn-amt').fill('700');
+  await page.locator('#fn-date').fill('2026-12-17');
+  await page.locator('#fine-dialog button[value="save"]').click();
+  await expect(page.locator('#payouts li', { hasText: '18 декабря' })).toContainText('5 700 ₽');
+  await expect(page.locator('#fines-list')).toContainText('+700 ₽');
+  await expect(page.locator('#fines-net')).toContainText('Возвраты');
+  await expect(day(page, 17).locator('.back')).toHaveCount(1);
+});

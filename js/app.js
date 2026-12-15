@@ -40,23 +40,37 @@
     const t = typeById(d.t);
     return t ? Number(t.pay) || 0 : 0;
   }
-  const finesOn = (key) => (state.fines || []).filter((f) => f.date === key);
+  /** Возврат хранится рядом со штрафами, с kind: 'back' */
+  const isBack = (f) => f.kind === 'back';
+  const finesOn = (key) => (state.fines || []).filter((f) => f.date === key && !isBack(f));
+  const backsOn = (key) => (state.fines || []).filter((f) => f.date === key && isBack(f));
   /** Сумма штрафов, записанных на этот день (для отметки в клетке) */
   const finesDated = (key) => finesOn(key).reduce((s, f) => s + (Number(f.amt) || 0), 0);
+  const backsDated = (key) => backsOn(key).reduce((s, f) => s + (Number(f.amt) || 0), 0);
   /**
    * Куда списывается штраф: из первой выплаты, которая приходит после дня штрафа.
    * Если выплата меньше штрафа, остаток уходит в следующую. Если смен впереди нет,
-   * штраф висит на своей дате.
+   * штраф висит на своей дате. Возврат так же приходит с первой выплатой после
+   * его дня (плюсом), а если выплат впереди нет, висит на своей дате.
    */
   let fineCache = null;
   function fineAlloc() {
     if (fineCache) return fineCache;
-    const map = new Map();
+    const map = new Map(), fm = new Map(), bm = new Map();
     const pays = Object.keys(state.days).filter((k) => grossOf(k) > 0)
       .map((k) => ({ k, pay: keyOf(addDays(parseKey(k), Number(state.settings.delay) || 0)), left: grossOf(k) }))
       .sort((a, b) => (a.pay < b.pay ? -1 : a.pay > b.pay ? 1 : a.k < b.k ? -1 : 1));
-    const add = (k, v) => map.set(k, Math.round(((map.get(k) || 0) + v) * 100) / 100);
-    (state.fines || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((f) => {
+    const put = (m, k, v) => m.set(k, Math.round(((m.get(k) || 0) + v) * 100) / 100);
+    const add = (k, v) => { put(map, k, v); put(fm, k, v); };
+    (state.fines || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : isBack(a) ? -1 : 1)).forEach((f) => {
+      if (isBack(f)) {
+        const v = Number(f.amt) || 0;
+        const p = pays.find((x) => x.pay > f.date);
+        const k = p ? p.k : f.date;
+        if (p) p.left += v;
+        put(map, k, -v); put(bm, k, v);
+        return;
+      }
       let rest = Number(f.amt) || 0;
       for (const p of pays) {
         if (rest <= 0) break;
@@ -66,9 +80,13 @@
       }
       if (rest > 0) add(f.date, rest);
     });
+    map.fines = fm; map.backs = bm;
     return (fineCache = map);
   }
+  /** Чистый минус к выплате дня: штрафы минус возвраты */
   const fineOf = (key) => fineAlloc().get(key) || 0;
+  const fineOnly = (key) => fineAlloc().fines.get(key) || 0;
+  const backOnly = (key) => fineAlloc().backs.get(key) || 0;
   /** Чистыми: заработок дня минус штрафы, списанные с его выплаты */
   const amountOf = (key) => Math.round((grossOf(key) - fineOf(key)) * 100) / 100;
   /** Все дни, где есть деньги: смены и дни со штрафами */
@@ -109,7 +127,9 @@
     const got = keys.filter(isGot).reduce((s, k) => s + amountOf(k), 0);
     const future = keys.filter((k) => !isGot(k));
     const gross = keys.reduce((s, k) => s + grossOf(k), 0);
-    return { total, got, coming: total - got, future, gross, fines: gross - total };
+    const fines = Math.round(keys.reduce((s, k) => s + fineOnly(k), 0) * 100) / 100;
+    const backs = Math.round(keys.reduce((s, k) => s + backOnly(k), 0) * 100) / 100;
+    return { total, got, coming: total - got, future, gross, fines, backs };
   }
 
   const spendOf = (y, m) => (state.spend || []).filter((i) => i.m === ymOf(y, m));
@@ -216,7 +236,8 @@
       const mf = mr ? (k === mr.from ? PH.flag : '') + (k === mr.to ? PH.trophy : '') : '';
       const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">' + PH.check + '</i>' : '') +
         (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
-        (finesDated(k) ? '<i class="fine" title="Штраф ' + rub(finesDated(k)) + '">−</i>' : '');
+        (finesDated(k) ? '<i class="fine" title="Штраф ' + rub(finesDated(k)) + '">−</i>' : '') +
+        (backsDated(k) ? '<i class="back" title="Возврат ' + rub(backsDated(k)) + '">+</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
       cell.innerHTML =
         '<span class="top"><span class="num">' + dt.getDate() + '</span>' + (flags ? '<span class="flags">' + flags + '</span>' : '') + '</span>' +
@@ -236,8 +257,9 @@
       .filter((x) => x.n);
     $('summary').innerHTML =
       '<div class="big"><b>' + shifts + '</b> ' + plural(shifts, 'смена', 'смены', 'смен') + '</div>' +
-      '<div class="big"><b>' + rub(earned) + '</b> ' + (mo.fines ? 'чистыми' : 'заработок') +
+      '<div class="big"><b>' + rub(earned) + '</b> ' + (mo.fines || mo.backs ? 'чистыми' : 'заработок') +
         (mo.fines ? '<small class="fine-text">штрафы −' + rub2(mo.fines) + '</small>' : '') +
+        (mo.backs ? '<small class="back-text">возвраты +' + rub2(mo.backs) + '</small>' : '') +
         (earned ? '<small>Пришло ' + rub(mo.got) + ' · ждём ' + rub(mo.coming) + '</small>' : '') + '</div>' +
       '<div class="chips">' + counts.map((x) => '<span class="chip"><i style="background:' + x.t.color + '"></i>' + esc(x.t.name) + ': ' + x.n + '</span>').join('') + '</div>';
 
@@ -486,7 +508,7 @@
       [done + ' / ' + shifts.length, 'Уже отработал'],
       [rub(mo.total), 'Чистыми за месяц'],
       [rub(mo.gross), 'Грязными'],
-      [(mo.fines ? '−' : '') + rub2(mo.fines), 'Штрафы за месяц'],
+      [(mo.fines ? '−' : '') + rub2(mo.fines) + (mo.backs ? ' / +' + rub2(mo.backs) : ''), mo.backs ? 'Штрафы и возвраты' : 'Штрафы за месяц'],
       [rub(avg), 'В среднем за смену чистыми'],
       [off, cap(plural(off, 'выходной', 'выходных', 'выходных'))],
       [best, 'Смен подряд максимум'],
@@ -743,15 +765,22 @@
     const items = (state.fines || []).filter((f) => f.date.slice(0, 7) === ym)
       .slice().sort((p, q) => (p.date < q.date ? 1 : -1));
     const mo = money(cur.y, cur.m);
-    $('fines-total').textContent = items.length ? '−' + rub2(items.reduce((s, f) => s + (Number(f.amt) || 0), 0)) : '0 ₽';
-    $('fines-net').innerHTML = mo.gross || mo.fines
-      ? '<span>Грязными <b>' + rub(mo.gross) + '</b></span><span>Штрафы <b class="fine-text">−' + rub2(mo.fines) + '</b></span><span>Чистыми <b>' + rub(mo.total) + '</b></span>'
+    const net = Math.round(items.reduce((s, f) => s + (isBack(f) ? -1 : 1) * (Number(f.amt) || 0), 0) * 100) / 100;
+    const tot = $('fines-total');
+    tot.textContent = !items.length || !net ? '0 ₽' : (net > 0 ? '−' : '+') + rub2(Math.abs(net));
+    tot.className = net < 0 ? 'back-text' : 'fine-text';
+    $('fines-net').innerHTML = mo.gross || mo.fines || mo.backs
+      ? '<span>Грязными <b>' + rub(mo.gross) + '</b></span>' +
+        (mo.fines || !mo.backs ? '<span>Штрафы <b class="fine-text">−' + rub2(mo.fines) + '</b></span>' : '') +
+        (mo.backs ? '<span>Возвраты <b class="back-text">+' + rub2(mo.backs) + '</b></span>' : '') +
+        '<span>Чистыми <b>' + rub(mo.total) + '</b></span>'
       : '';
     $('fines-list').innerHTML = items.length ? items.map((f) =>
       '<li><button type="button" class="fine-row" data-fine="' + f.id + '"><span>' + dayMonth(f.date) +
-      '<small>' + esc(f.why || 'Штраф') + '</small></span><b class="fine-text">−' + rub2(f.amt) + '</b></button></li>').join('')
-      : '<li class="muted empty">Штрафов нет, красавчик. Если прилетит, впиши сюда, и чистый доход пересчитается сам.</li>';
-    const whys = [...new Set([DEFAULT_WHY, ...(state.fines || []).map((f) => f.why).filter(Boolean)])];
+      '<small>' + esc(f.why || (isBack(f) ? 'Возврат' : 'Штраф')) + '</small></span>' +
+      (isBack(f) ? '<b class="back-text">+' : '<b class="fine-text">−') + rub2(f.amt) + '</b></button></li>').join('')
+      : '<li class="muted empty">Штрафов нет, красавчик. Если прилетит штраф или вернут деньги, впиши сюда, и чистый доход пересчитается сам.</li>';
+    const whys = [...new Set([DEFAULT_WHY, ...(state.fines || []).filter((f) => !isBack(f)).map((f) => f.why).filter(Boolean)])];
     $('fine-whys').innerHTML = whys.map((w) => '<option value="' + esc(w) + '"></option>').join('');
   }
 
@@ -759,15 +788,34 @@
   function openFine(id) {
     const f = (state.fines || []).find((x) => x.id === id);
     fineEditing = f ? f.id : null;
-    $('fine-title').textContent = f ? 'Штраф' : 'Новый штраф';
+    setFineKind(f && isBack(f) ? 'back' : 'fine', !!f);
     $('fn-amt').value = f ? f.amt : '';
     const inMonth = todayKey.slice(0, 7) === ymOf(cur.y, cur.m);
     $('fn-date').value = f ? f.date : inMonth ? todayKey : ymOf(cur.y, cur.m) + '-01';
-    $('fn-why').value = f ? f.why || '' : DEFAULT_WHY;
+    $('fn-why').value = f ? f.why || '' : fineKind === 'back' ? '' : DEFAULT_WHY;
     $('fn-del').hidden = !f;
     $('fine-dialog').showModal();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
+  let fineKind = 'fine';
+  function setFineKind(k, existing) {
+    fineKind = k === 'back' ? 'back' : 'fine';
+    document.querySelectorAll('#fn-kind [data-kind]').forEach((b) => b.classList.toggle('on', b.dataset.kind === fineKind));
+    const back = fineKind === 'back';
+    $('fine-title').textContent = existing ? (back ? 'Возврат' : 'Штраф') : back ? 'Новый возврат' : 'Новый штраф';
+    $('fn-why-label').firstChild.textContent = back ? 'За что вернули' : 'За что';
+    $('fn-why').placeholder = back ? 'Отменили штраф по ШК' : DEFAULT_WHY;
+    $('fn-hint').textContent = back
+      ? 'Придёт плюсом с ближайшей выплатой после этого дня.'
+      : 'Спишется с ближайшей выплаты после этого дня.';
+  }
+  $('fn-kind').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    const w = $('fn-why');
+    if (b.dataset.kind === 'back' && w.value === DEFAULT_WHY) w.value = '';
+    if (b.dataset.kind === 'fine' && !w.value) w.value = DEFAULT_WHY;
+    setFineKind(b.dataset.kind, !!fineEditing);
+  });
   $('add-fine').addEventListener('click', () => openFine(null));
   $('fines-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-fine]'); if (b) openFine(b.dataset.fine);
@@ -778,7 +826,7 @@
     if (!Array.isArray(state.fines)) state.fines = [];
     if (v === 'del' && fineEditing) {
       state.fines = state.fines.filter((f) => f.id !== fineEditing);
-      toast('Штраф удалён');
+      toast('Удалено');
     }
     if (v === 'save') {
       const amt = Math.round(Math.abs(Number(String($('fn-amt').value).replace(',', '.'))) * 100) / 100;
@@ -786,9 +834,10 @@
       if (amt && date) {
         const why = $('fn-why').value.trim();
         const f = fineEditing && state.fines.find((x) => x.id === fineEditing);
-        if (f) Object.assign(f, { amt, date, why });
-        else state.fines.push({ id: 'f' + Date.now().toString(36), amt, date, why });
-        toast('Минус ' + rub2(amt) + ', чистый доход пересчитан');
+        const kind = fineKind === 'back' ? 'back' : undefined;
+        if (f) { Object.assign(f, { amt, date, why }); if (kind) f.kind = kind; else delete f.kind; }
+        else state.fines.push(Object.assign({ id: 'f' + Date.now().toString(36), amt, date, why }, kind ? { kind } : {}));
+        toast((kind ? 'Плюс ' : 'Минус ') + rub2(amt) + ', чистый доход пересчитан');
       }
     }
     fineEditing = null;

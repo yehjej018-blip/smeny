@@ -287,3 +287,10 @@ svg.ph { width: 1em; height: 1em; display: block; flex: none; }
 /* iOS не зумит поле, если шрифт от 16px */
 input, select, textarea { font-size: 16px; }
 .type-row input[type="text"], .type-row input[type="number"] { font-size: 16px !important; }
+.back-text { color: var(--ok); }
+.fines-net b.back-text { color: var(--ok); }
+.fines-net { flex-wrap: wrap; }
+.day .back { font-size: 12px; font-weight: 900; line-height: 1; color: #4fe39a; text-shadow: 0 0 2px rgba(0,0,0,.6); }
+#fine-dialog .seg { margin: 0 0 12px; }
+.fn-hint { font-size: 12px; margin: -2px 0 10px; }
+.card-head b.back-text { color: var(--ok); } .card-head b.fine-text { color: var(--danger); }

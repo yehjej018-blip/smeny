@@ -61,10 +61,10 @@
       </section>
 
       <section class="card fines" aria-label="Штрафы">
-        <div class="card-head"><span>Штрафы</span><b id="fines-total" class="fine-text"></b></div>
+        <div class="card-head"><span>Штрафы и возвраты</span><b id="fines-total" class="fine-text"></b></div>
         <div class="fines-net" id="fines-net"></div>
         <ul id="fines-list"></ul>
-        <button type="button" class="btn ghost add" id="add-fine">+ Добавить штраф</button>
+        <button type="button" class="btn ghost add" id="add-fine">+ Штраф или возврат</button>
       </section>
 
       <section class="card payouts" id="payouts-box">
@@ -152,16 +152,21 @@
   <dialog id="fine-dialog" class="sheet">
     <form method="dialog">
       <h2 id="fine-title">Штраф</h2>
+      <div class="seg" id="fn-kind" role="group" aria-label="Что это">
+        <button type="button" data-kind="fine" class="on">Штраф</button>
+        <button type="button" data-kind="back">Возврат</button>
+      </div>
       <label>Сколько, ₽
         <input type="text" id="fn-amt" inputmode="decimal" placeholder="39,60">
       </label>
       <label>Какого числа
         <input type="date" id="fn-date">
       </label>
-      <label>За что
+      <label id="fn-why-label">За что
         <input type="text" id="fn-why" maxlength="50" list="fine-whys" placeholder="Разделение ответственности по ШК">
         <datalist id="fine-whys"></datalist>
       </label>
+      <p class="muted fn-hint" id="fn-hint"></p>
       <div class="row">
         <button class="btn ghost danger-text" value="del" id="fn-del">Удалить</button>
         <button class="btn ghost" value="cancel" formnovalidate>Отмена</button>
