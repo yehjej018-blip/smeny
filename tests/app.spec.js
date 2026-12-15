@@ -132,7 +132,7 @@ test('штрафы: вписал, чистый доход пересчиталс
   await page.locator('#fine-dialog button[value="save"]').click();
   await expect(page.locator('#fines-list')).toContainText('−370,14 ₽');
   await expect(page.locator('#fines-net')).toContainText('64 630 ₽');
-  await expect(day(page, 13).locator('.fine')).toHaveCount(1);
+  await expect(day(page, 13).locator('.fb .fine')).toHaveCount(1);
   await page.reload();
   await expect(page.locator('#summary')).toContainText('64 630 ₽');
   await expect(page.locator('#summary')).toContainText('штрафы −370,14 ₽');
@@ -192,7 +192,7 @@ test('штраф списывается с первой выплаты посл�
   await expect(row).toContainText('3 000 ₽');
   await expect(page.locator('#payouts li', { hasText: '17 декабря' })).toContainText('5 000 ₽');
   await expect(page.locator('#payouts')).not.toContainText('-2 000');
-  await expect(day(page, 17).locator('.fine')).toHaveCount(1);
+  await expect(day(page, 17).locator('.fb .fine')).toHaveCount(1);
 });
 
 test('возврат приходит плюсом с первой выплатой после его дня', async ({ page }) => {
@@ -206,5 +206,5 @@ test('возврат приходит плюсом с первой выплат�
   await expect(page.locator('#payouts li', { hasText: '18 декабря' })).toContainText('5 700 ₽');
   await expect(page.locator('#fines-list')).toContainText('+700 ₽');
   await expect(page.locator('#fines-net')).toContainText('Возвраты');
-  await expect(day(page, 17).locator('.back')).toHaveCount(1);
+  await expect(day(page, 17).locator('.fb .back')).toHaveCount(1);
 });

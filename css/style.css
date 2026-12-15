@@ -294,3 +294,8 @@ input, select, textarea { font-size: 16px; }
 #fine-dialog .seg { margin: 0 0 12px; }
 .fn-hint { font-size: 12px; margin: -2px 0 10px; }
 .card-head b.back-text { color: var(--ok); } .card-head b.fine-text { color: var(--danger); }
+/* метки штрафа и возврата рисуются полосками, чтобы стояли ровно и не вылезали */
+.day .fb { display: inline-flex; align-items: center; gap: 3px; height: 10px; }
+.day .fine, .day .back { display: block; width: 8px; height: 8px; flex: none; font-size: 0; position: relative; filter: drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+.day .fine { background: linear-gradient(#ff6b6b, #ff6b6b) center / 8px 2px no-repeat; }
+.day .back { background: linear-gradient(#4fe39a, #4fe39a) center / 8px 2px no-repeat, linear-gradient(#4fe39a, #4fe39a) center / 2px 8px no-repeat; }

@@ -236,8 +236,9 @@
       const mf = mr ? (k === mr.from ? PH.flag : '') + (k === mr.to ? PH.trophy : '') : '';
       const flags = (mf ? '<i class="mf">' + mf + '</i>' : '') + (isGot(k) ? '<i class="got" title="Деньги пришли">' + PH.check + '</i>' : '') +
         (d && d.note ? '<i class="dot" title="' + esc(d.note) + '"></i>' : '') +
-        (finesDated(k) ? '<i class="fine" title="Штраф ' + rub(finesDated(k)) + '">−</i>' : '') +
-        (backsDated(k) ? '<i class="back" title="Возврат ' + rub(backsDated(k)) + '">+</i>' : '');
+        (finesDated(k) || backsDated(k) ? '<i class="fb">' +
+          (finesDated(k) ? '<i class="fine" title="Штраф ' + rub(finesDated(k)) + '"></i>' : '') +
+          (backsDated(k) ? '<i class="back" title="Возврат ' + rub(backsDated(k)) + '"></i>' : '') + '</i>' : '');
       if (isGot(k)) cell.classList.add('is-got');
       cell.innerHTML =
         '<span class="top"><span class="num">' + dt.getDate() + '</span>' + (flags ? '<span class="flags">' + flags + '</span>' : '') + '</span>' +
