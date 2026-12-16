@@ -209,7 +209,6 @@
     const bad = longStreakDays();
     const grid = $('grid');
     grid.innerHTML = '';
-    const segs = [];
     monthKeys(y, m).forEach((k, i) => {
       const pos = offset + i, row = Math.floor(pos / 7) + 1, col = (pos % 7) + 1;
       const d = state.days[k];
@@ -231,9 +230,6 @@
         cell.style.color = '#ffffff';
         if (k === mr.from) cell.classList.add('mar-a');
         if (k === mr.to) cell.classList.add('mar-b');
-        const last = segs[segs.length - 1];
-        if (last && last.mr === mr && last.row === row && last.b === col - 1) { last.b = col; last.bk = k; }
-        else segs.push({ mr, row, a: col, b: col, bk: k, open: k !== mr.from });
       } else if (bad.has(k)) cell.classList.add('over');
       if (k === marStart) cell.classList.add('mar-pick');
       const custom = d && typeof d.amt === 'number';
@@ -249,16 +245,6 @@
         '<span class="top"><span class="num">' + dt.getDate() + '</span>' + (flags ? '<span class="flags">' + flags + '</span>' : '') + '</span>' +
         '<span class="lab' + (custom ? ' money' : '') + '">' + lab + '</span>';
       grid.appendChild(cell);
-    });
-    // одна обводка на весь кусок марафона в неделе
-    segs.forEach((g) => {
-      const ring = document.createElement('i');
-      ring.className = 'mar-ring';
-      ring.style.gridRow = g.row; ring.style.gridColumn = g.a + ' / ' + (g.b + 1);
-      ring.style.setProperty('--mar', g.mr.color || MAR_COLOR);
-      if (g.open) ring.classList.add('cont-l');
-      if (g.bk < g.mr.to) ring.classList.add('cont-r');
-      grid.appendChild(ring);
     });
   }
 
