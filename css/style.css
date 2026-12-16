@@ -256,8 +256,13 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
 #fn-del[hidden] { display: none; }
 
 /* ---------- марафоны ---------- */
-.day.mar { box-shadow: inset 0 0 0 3px #b8400c; }
-.day.mar.today { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px #b8400c; }
+.day.mar { box-shadow: none; }
+.day.mar.today { box-shadow: inset 0 0 0 2px #fff; }
+.grid { position: relative; row-gap: 9px; }
+.mar-ring { align-self: stretch; justify-self: stretch; margin: -3px; border: 2px solid #ff8a4c; border-radius: 16px;
+  pointer-events: none; z-index: 2; box-shadow: 0 0 10px rgba(255,106,43,.35); }
+.mar-ring.cont-l { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+.mar-ring.cont-r { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
 .day.mar-pick { box-shadow: inset 0 0 0 3px #ff6a2b; animation: marpick 1s ease-in-out infinite alternate; }
 @keyframes marpick { from { filter: brightness(1); } to { filter: brightness(1.35); } }
 .swatch i.mar-i { background: repeating-linear-gradient(90deg, #ff6a2b 0 4px, #ffb38a 4px 8px); }
