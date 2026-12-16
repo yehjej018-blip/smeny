@@ -298,7 +298,17 @@
     items.push('<button type="button" class="swatch' + (brush === 'erase' ? ' on' : '') + '" data-brush="erase"><i class="ico">' + PH.eraser + '</i>Ластик</button>');
     items.push('<button type="button" class="swatch' + (brush === 'edit' ? ' on' : '') + '" data-brush="edit"><i class="ico">' + PH.pencil + '</i>Детали</button>');
     p.innerHTML = items.join('');
+    paletteFade();
   }
+  /** Затемнение по краям палитры, когда чипы не влезают: видно, что её можно листать */
+  function paletteFade() {
+    const p = $('palette'), w = p.parentElement;
+    const max = p.scrollWidth - p.clientWidth;
+    w.classList.toggle('more-r', max > 2 && p.scrollLeft < max - 2);
+    w.classList.toggle('more-l', max > 2 && p.scrollLeft > 2);
+  }
+  $('palette').addEventListener('scroll', paletteFade, { passive: true });
+  addEventListener('resize', paletteFade);
 
   function renderGoal() {
     const items = spendOf(cur.y, cur.m);
@@ -349,21 +359,32 @@
         '<button type="button" class="tick" data-tick="' + i.id + '" aria-label="Оплачено">' + (i.paid ? PH.check : '') + '</button>' +
         '<button type="button" class="sp-body" data-edit="' + i.id + '"><span class="sp-name">' + esc(i.name) + '</span>' + status + '</button>' +
         '<b class="sp-amt">' + rub(i.amt) + '</b></li>';
-    }).join('') : '<li class="muted empty">Добавь, на что копишь: квартира, подарки. Цель посчитается сама.</li>';
+    }).join('') : '<li class="muted empty">Добавь, на что копишь: аренда, отпуск, техника. Цель посчитается сама.</li>';
   }
 
+  /** Свёрнуто: только ближайшие 3 выплаты, которые ещё не пришли */
+  const PAYOUTS_SHORT = 3;
+  let payoutsOpen = false;
   function renderPayouts() {
-    const pays = payoutsIn(cur.y, cur.m);
-    $('payouts-total').textContent = pays.length ? rub(pays.reduce((a, [, e]) => a + e.sum, 0)) : '0 ₽';
-    $('payouts').innerHTML = pays.length
-      ? pays.map(([k, e]) => {
-          const d = parseKey(k);
-          const got = e.keys.every(isGot);
-          return '<li class="' + (got ? 'got' : '') + '"><span>' + d.getDate() + ' ' + MONTHS_GEN[d.getMonth()] + ', ' + WD_LONG[(d.getDay() + 6) % 7] +
-            '<small>' + (got ? 'Пришло' : 'За ' + e.from.join(', ')) + '</small></span><b>' + rub(e.sum) + '</b></li>';
-        }).join('')
-      : '<li class="muted">В этом месяце выплат нет</li>';
+    const pays = payoutsIn(cur.y, cur.m).map(([k, e]) => ({ k, e, got: e.keys.every(isGot) }));
+    $('payouts-total').textContent = pays.length ? rub(pays.reduce((a, p) => a + p.e.sum, 0)) : '0 ₽';
+    const coming = pays.filter((p) => !p.got);
+    const collapsible = pays.length > PAYOUTS_SHORT || coming.length < pays.length;
+    const shown = payoutsOpen || !collapsible ? pays : coming.slice(0, PAYOUTS_SHORT);
+    const row = ({ k, e, got }) => {
+      const d = parseKey(k);
+      return '<li class="' + (got ? 'got' : '') + '"><span>' + d.getDate() + ' ' + MONTHS_GEN[d.getMonth()] + ', ' + WD_LONG[(d.getDay() + 6) % 7] +
+        '<small>' + (got ? 'Пришло' : 'За ' + e.from.join(', ')) + '</small></span><b>' + rub(e.sum) + '</b></li>';
+    };
+    $('payouts').innerHTML = !pays.length ? '<li class="muted">В этом месяце выплат нет</li>'
+      : shown.length ? shown.map(row).join('')
+      : '<li class="muted">Все выплаты этого месяца уже пришли</li>';
+    const more = $('payouts-more');
+    more.hidden = !collapsible || (!payoutsOpen && shown.length === pays.length);
+    more.textContent = payoutsOpen ? 'Свернуть' : 'Показать все (' + pays.length + ')';
+    more.setAttribute('aria-expanded', payoutsOpen ? 'true' : 'false');
   }
+  $('payouts-more').addEventListener('click', () => { payoutsOpen = !payoutsOpen; renderPayouts(); });
 
 
   // ---------- деньги по дням ----------
@@ -519,13 +540,20 @@
       : '<div class="nc-main"><span class="muted">Следующая смена</span><b>Не стоит</b><small>Расставь смены на вкладке «График»</small></div>';
 
     const avg = shifts.length ? mo.total / shifts.length : 0;
+    // без штрафов и возвратов чистые и грязные совпадают: показываем одну карточку
+    const hasFines = !!(mo.fines || mo.backs);
     const cells = [
       [shifts.length, cap(plural(shifts.length, 'смена', 'смены', 'смен')) + ' в месяце'],
-      [done + ' / ' + shifts.length, 'Уже отработал'],
-      [rub(mo.total), 'Чистыми за месяц'],
-      [rub(mo.gross), 'Грязными'],
-      [(mo.fines ? '−' : '') + rub2(mo.fines) + (mo.backs ? ' / +' + rub2(mo.backs) : ''), mo.backs ? 'Штрафы и возвраты' : 'Штрафы за месяц'],
-      [rub(avg), 'В среднем за смену чистыми'],
+      [done + ' из ' + shifts.length, 'Смен отработано'],
+      ...(hasFines ? [
+        [rub(mo.total), 'Чистыми за месяц'],
+        [rub(mo.gross), 'Грязными'],
+        [(mo.fines ? '−' : '') + rub2(mo.fines) + (mo.backs ? ' / +' + rub2(mo.backs) : ''), mo.backs ? 'Штрафы и возвраты' : 'Штрафы за месяц'],
+        [rub(avg), 'В среднем за смену чистыми'],
+      ] : [
+        [rub(mo.total), 'Заработок за месяц'],
+        [rub(avg), 'В среднем за смену'],
+      ]),
       [off, cap(plural(off, 'выходной', 'выходных', 'выходных'))],
       [best, 'Смен подряд максимум'],
     ];
@@ -548,6 +576,7 @@
     document.querySelectorAll('.tab').forEach((el) => { el.hidden = el.dataset.tab !== tab; });
     document.querySelectorAll('#tabbar [data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === tab));
     document.body.dataset.tab = tab;
+    if (tab === 'plan') paletteFade();
   }
   $('tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]'); if (!b) return;
@@ -634,6 +663,7 @@
   $('grid').addEventListener('pointerdown', (e) => {
     const c = e.target.closest('.day'); if (!c) return;
     longFired = false;
+    swipedAt = 0; // новое касание: это уже не хвост свайпа
     pressTimer = setTimeout(() => { longFired = true; openDay(c.dataset.key); }, 450);
   });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) =>
@@ -641,6 +671,7 @@
   $('grid').addEventListener('click', (e) => {
     const c = e.target.closest('.day'); if (!c) return;
     if (longFired) { longFired = false; return; }
+    if (Date.now() - swipedAt < 400) return; // клик после свайпа не красит день
     paint(c.dataset.key);
   });
   $('grid').addEventListener('contextmenu', (e) => { if (e.target.closest('.day')) e.preventDefault(); });
@@ -701,29 +732,55 @@
   });
 
   // ---------- навигация ----------
-  const shift = (n) => { const d = new Date(cur.y, cur.m + n, 1); cur = { y: d.getFullYear(), m: d.getMonth() }; render(); };
+  const shift = (n) => {
+    const d = new Date(cur.y, cur.m + n, 1); cur = { y: d.getFullYear(), m: d.getMonth() };
+    payoutsOpen = false;
+    render();
+    const g = $('grid');
+    g.classList.remove('slide-l', 'slide-r'); void g.offsetWidth;
+    g.classList.add(n > 0 ? 'slide-l' : 'slide-r');
+  };
+  $('grid').addEventListener('animationend', () => $('grid').classList.remove('slide-l', 'slide-r'));
   $('prev').addEventListener('click', () => shift(-1));
   $('next').addEventListener('click', () => shift(1));
-  let sx = null;
-  $('grid').addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+  // свайп по сетке листает месяцы: только если жест явно горизонтальный
+  const SWIPE_MIN = 50;
+  let sw = null, swipedAt = 0;
+  $('grid').addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { sw = null; return; }
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  $('grid').addEventListener('touchmove', (e) => {
+    if (!sw) return;
+    const t = e.touches[0];
+    // палец поехал: это не долгое нажатие
+    if (Math.abs(t.clientX - sw.x) > 10 || Math.abs(t.clientY - sw.y) > 10) clearTimeout(pressTimer);
+  }, { passive: true });
   $('grid').addEventListener('touchend', (e) => {
-    if (sx === null) return;
-    const dx = e.changedTouches[0].clientX - sx; sx = null;
-    if (Math.abs(dx) > 70) { clearTimeout(pressTimer); shift(dx < 0 ? 1 : -1); }
+    if (!sw) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    sw = null;
+    if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
+      clearTimeout(pressTimer);
+      swipedAt = Date.now();
+      shift(dx < 0 ? 1 : -1);
+    }
   });
+  $('grid').addEventListener('touchcancel', () => { sw = null; });
 
   // ---------- настройки ----------
   function renderTypes() {
     $('types-list').innerHTML = state.types.map((t, i) =>
       '<div class="type-row" data-i="' + i + '">' +
-      '<input type="color" value="' + t.color + '" data-f="color" aria-label="Цвет">' +
-      '<input type="text" value="' + esc(t.name) + '" data-f="name" maxlength="16" aria-label="Название" placeholder="Название">' +
-      '<button type="button" class="icon-btn del" data-del="' + i + '" aria-label="Удалить тип">' + PH.x + '</button>' +
+      '<label class="fld fc"><span>Цвет</span><input type="color" value="' + t.color + '" data-f="color"></label>' +
+      '<label class="fld fn"><span>Название</span><input type="text" value="' + esc(t.name) + '" data-f="name" maxlength="16" placeholder="например, Смена"></label>' +
+      '<button type="button" class="icon-btn del" data-del="' + i + '" aria-label="Удалить тип «' + esc(t.name) + '»">' + PH.x + '</button>' +
       '<div class="sub">' +
-      '<input type="text" value="' + esc(t.short || '') + '" data-f="short" maxlength="10" aria-label="Подпись в клетке" placeholder="Подпись в клетке">' +
-      '<input type="number" value="' + (t.pay || 0) + '" data-f="pay" min="0" step="any" inputmode="numeric" aria-label="Ставка, ₽" placeholder="₽">' +
-      '<label class="chk"><input type="checkbox" data-f="isShift"' + (t.isShift ? ' checked' : '') + '>смена</label>' +
+      '<label class="fld"><span>Подпись в клетке</span><input type="text" value="' + esc(t.short || '') + '" data-f="short" maxlength="10" placeholder="коротко"></label>' +
+      '<label class="fld"><span>Ставка, ₽</span><input type="number" value="' + (t.pay || 0) + '" data-f="pay" min="0" step="any" inputmode="numeric" placeholder="0"></label>' +
       '</div>' +
+      '<label class="chk"><input type="checkbox" data-f="isShift"' + (t.isShift ? ' checked' : '') + '><span>Считать сменой <small>идёт в счётчик смен и подряд</small></span></label>' +
       '</div>').join('');
   }
 
@@ -784,10 +841,10 @@
     const net = Math.round(items.reduce((s, f) => s + (isBack(f) ? -1 : 1) * (Number(f.amt) || 0), 0) * 100) / 100;
     const tot = $('fines-total');
     tot.textContent = !items.length || !net ? '0 ₽' : (net > 0 ? '−' : '+') + rub2(Math.abs(net));
-    tot.className = net < 0 ? 'back-text' : 'fine-text';
+    tot.className = !net ? '' : net < 0 ? 'back-text' : 'fine-text';
     $('fines-net').innerHTML = mo.gross || mo.fines || mo.backs
       ? '<span>Грязными <b>' + rub(mo.gross) + '</b></span>' +
-        (mo.fines || !mo.backs ? '<span>Штрафы <b class="fine-text">−' + rub2(mo.fines) + '</b></span>' : '') +
+        (mo.fines || !mo.backs ? '<span>Штрафы ' + (mo.fines ? '<b class="fine-text">−' + rub2(mo.fines) : '<b class="zero">0 ₽') + '</b></span>' : '') +
         (mo.backs ? '<span>Возвраты <b class="back-text">+' + rub2(mo.backs) + '</b></span>' : '') +
         '<span>Чистыми <b>' + rub(mo.total) + '</b></span>'
       : '';
@@ -919,6 +976,170 @@
     toast('Марафон удалён'); persist();
   });
 
+  // ---------- знакомство при первом запуске ----------
+  const shiftType = () => state.types.find((t) => t.isShift) || state.types[0];
+  function openOnboard() {
+    $('ob-pay').value = (shiftType() || {}).pay || 5000;
+    $('ob-delay').value = state.settings.delay;
+    $('ob-goal').value = '';
+    $('onboard').showModal();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  $('onboard').addEventListener('close', () => {
+    if ($('onboard').returnValue === 'save') {
+      const t = shiftType();
+      const pay = Number($('ob-pay').value);
+      if (t && $('ob-pay').value !== '' && pay >= 0) t.pay = pay;
+      const delay = Number($('ob-delay').value);
+      if ($('ob-delay').value !== '' && delay >= 0) state.settings.delay = Math.min(60, Math.round(delay));
+      state.settings.goal = Math.max(0, Number($('ob-goal').value) || 0);
+      toast('Готово. Выбери «' + (t ? t.name : 'Смена') + '» снизу и тапай по дням');
+    }
+    // сохраняем в любом случае, чтобы знакомство больше не показывалось
+    $('onboard').returnValue = '';
+    persist();
+  });
+
+  // ---------- заполнить по графику ----------
+  let fillUntil = 0;
+  function fillPreset() {
+    const w = $('fill-w').value, r = $('fill-r').value;
+    let hit = false;
+    document.querySelectorAll('#fill-presets [data-w]').forEach((b) => {
+      const on = b.dataset.w !== '0' && b.dataset.w === w && b.dataset.r === r;
+      if (on) hit = true;
+      b.classList.toggle('on', on);
+    });
+    if (!hit) document.querySelector('#fill-presets [data-w="0"]').classList.add('on');
+  }
+  function fillEnd() { return keyOf(new Date(cur.y, cur.m + 1 + fillUntil, 0)); }
+  function fillPlan() {
+    const w = Math.max(1, Math.round(Number($('fill-w').value) || 0));
+    const r = Math.max(0, Math.round(Number($('fill-r').value) || 0));
+    const start = $('fill-start').value;
+    const end = fillEnd();
+    const over = $('fill-over').checked;
+    const t = shiftType();
+    const work = [], skip = [];
+    if (start && start <= end) {
+      let i = 0;
+      for (let d = parseKey(start); keyOf(d) <= end; d = addDays(d, 1), i++) {
+        if (i % (w + r) >= w) continue;
+        const k = keyOf(d), had = state.days[k];
+        if (had && had.t === t.id) continue;
+        if (had && !over) skip.push(k); else work.push(k);
+      }
+    }
+    return { w, r, start, end, t, work, skip };
+  }
+  function fillHint() {
+    const p = fillPlan();
+    $('fill-hint').textContent = !p.start ? 'Выбери первый рабочий день.'
+      : p.start > p.end ? 'Первый рабочий день позже конца периода.'
+      : 'Поставлю «' + p.t.name + '» в ' + p.work.length + ' ' + plural(p.work.length, 'день', 'дня', 'дней') + ' до ' + dayMonth(p.end) +
+        (p.skip.length ? ', ' + p.skip.length + ' уже ' + plural(p.skip.length, 'занят', 'заняты', 'заняты') + ', их не трогаю' : '') + '.';
+    $('fill-go').disabled = !p.work.length;
+  }
+  $('open-fill').addEventListener('click', () => {
+    const inMonth = todayKey.slice(0, 7) === ymOf(cur.y, cur.m);
+    $('fill-start').value = inMonth ? todayKey : ymOf(cur.y, cur.m) + '-01';
+    $('fill-over').checked = false;
+    fillUntil = 0;
+    const nx = new Date(cur.y, cur.m + 1, 1);
+    $('fill-u0').textContent = 'До ' + new Date(cur.y, cur.m + 1, 0).getDate() + ' ' + MONTHS_GEN[cur.m];
+    $('fill-u1').textContent = 'До ' + new Date(cur.y, cur.m + 2, 0).getDate() + ' ' + MONTHS_GEN[nx.getMonth()];
+    document.querySelectorAll('#fill-until [data-u]').forEach((b) => b.classList.toggle('on', b.dataset.u === '0'));
+    fillPreset(); fillHint();
+    $('fill-dialog').showModal();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  });
+  $('fill-presets').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    if (b.dataset.w !== '0') { $('fill-w').value = b.dataset.w; $('fill-r').value = b.dataset.r; }
+    document.querySelectorAll('#fill-presets [data-w]').forEach((x) => x.classList.toggle('on', x === b));
+    if (b.dataset.w === '0') $('fill-w').focus();
+    fillHint();
+  });
+  ['fill-w', 'fill-r'].forEach((id) => $(id).addEventListener('input', () => { fillPreset(); fillHint(); }));
+  ['fill-start', 'fill-over'].forEach((id) => $(id).addEventListener('input', fillHint));
+  $('fill-over').addEventListener('change', fillHint);
+  $('fill-until').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-u]'); if (!b) return;
+    fillUntil = Number(b.dataset.u);
+    document.querySelectorAll('#fill-until [data-u]').forEach((x) => x.classList.toggle('on', x === b));
+    fillHint();
+  });
+  $('fill-dialog').addEventListener('close', () => {
+    const v = $('fill-dialog').returnValue;
+    $('fill-dialog').returnValue = '';
+    if (v !== 'save') return;
+    const p = fillPlan();
+    p.work.forEach((k) => {
+      const old = state.days[k];
+      state.days[k] = { t: p.t.id };
+      if (old && old.note) state.days[k].note = old.note;
+    });
+    if (navigator.vibrate) navigator.vibrate(10);
+    toast(p.work.length ? 'Поставил ' + p.work.length + ' ' + plural(p.work.length, 'смену', 'смены', 'смен') + ' по графику ' + p.w + '/' + p.r : 'Нечего заполнять');
+    persist();
+  });
+
+  // ---------- напоминания: файл .ics для календаря телефона ----------
+  /** Текст календаря: событие на весь день и напоминание накануне в 20:00 (за 4 часа до полуночи) */
+  function buildIcs(keys, stamp) {
+    const enc = new TextEncoder();
+    const fold = (line) => {
+      // строки не длиннее 75 байт, продолжение с пробела
+      const out = []; let curL = '', bytes = 0;
+      for (const ch of line) {
+        const n = enc.encode(ch).length;
+        if (bytes + n > (out.length ? 74 : 75)) { out.push(curL); curL = ''; bytes = 0; }
+        curL += ch; bytes += n;
+      }
+      out.push(curL);
+      return out.join('\r\n ');
+    };
+    const txt = (v) => String(v).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const ymd = (k) => k.replace(/-/g, '');
+    const st = stamp.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Smeny//Smeny PWA//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Смены'];
+    keys.forEach((k) => {
+      const d = state.days[k] || {};
+      const t = typeById(d.t);
+      const title = t && t.name !== 'Смена' ? 'Смена: ' + t.name : 'Смена';
+      lines.push('BEGIN:VEVENT', 'UID:smena-' + ymd(k) + '@smeny.local', 'DTSTAMP:' + st,
+        'DTSTART;VALUE=DATE:' + ymd(k), 'DTEND;VALUE=DATE:' + ymd(keyOf(addDays(parseKey(k), 1))),
+        'SUMMARY:' + txt(title), 'TRANSP:TRANSPARENT');
+      if (d.note) lines.push('DESCRIPTION:' + txt(d.note));
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + txt('Завтра смена'), 'TRIGGER:-PT4H', 'END:VALARM', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.map(fold).join('\r\n') + '\r\n';
+  }
+  function icsKeys() {
+    const end = keyOf(new Date(cur.y, cur.m + 2, 0));
+    const from = ymOf(cur.y, cur.m) + '-01';
+    return Object.keys(state.days).filter((k) => k >= todayKey && k >= from && k <= end && isShift(k)).sort();
+  }
+  $('export-ics').addEventListener('click', () => {
+    const keys = icsKeys();
+    if (!keys.length) return toast('Впереди нет смен в этом и следующем месяце');
+    const ics = buildIcs(keys, new Date());
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) {
+      // Safari на iPhone сам предлагает «Добавить все» в Календарь
+      location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+    } else {
+      const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'smeny.ics';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+    toast(keys.length + ' ' + plural(keys.length, 'смена', 'смены', 'смен') + ' в файле, открой его, чтобы добавить в календарь');
+  });
+  window.Smeny = { buildIcs, icsKeys };
+
   // ---------- мелочи ----------
   let tt;
   function toast(msg) {
@@ -935,7 +1156,9 @@
   }
   window.textColor = textColor;
 
+  const firstRun = !Store.hasSaved();
   renderWeekdays();
   showTab(tab);
   render();
+  if (firstRun) openOnboard();
 })();

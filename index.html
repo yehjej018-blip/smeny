@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="График смен: расставляй смены и выходные, считай деньги и даты выплат.">
-  <meta name="theme-color" content="#14161c">
+  <meta name="theme-color" content="#14161c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
   <title>Смены</title>
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
@@ -38,6 +39,8 @@
 
       <p class="hint" id="hint"></p>
 
+      <button type="button" class="btn ghost add fill-open" id="open-fill">Заполнить по графику</button>
+
       <section class="card marathons" id="marathons" aria-label="Марафоны" hidden></section>
 
       <section class="goal" id="goal"></section>
@@ -70,6 +73,7 @@
       <section class="card payouts" id="payouts-box">
         <div class="card-head"><span>Выплаты в этом месяце</span><b id="payouts-total"></b></div>
         <ul id="payouts"></ul>
+        <button type="button" class="btn ghost add more" id="payouts-more" hidden></button>
       </section>
     </div>
 
@@ -92,7 +96,7 @@
         <input type="number" id="day-amount" inputmode="numeric" min="0" step="any" placeholder="5000">
       </label>
       <label>Заметка
-        <input type="text" id="day-note" maxlength="60" placeholder="например, KEEP-ALIVE днём">
+        <input type="text" id="day-note" maxlength="60" placeholder="например, вышел на подмену">
       </label>
       <label class="switch" id="day-got-row"><input type="checkbox" id="day-got"><span>Деньги уже пришли <small class="muted" id="day-got-hint"></small></span></label>
       <div class="row">
@@ -120,9 +124,68 @@
       <div id="types-list"></div>
       <button class="btn ghost" type="button" id="add-type">+ Новый тип</button>
 
+      <h3>Напоминания</h3>
+      <p class="muted small-note">Файл для календаря телефона: все смены с сегодняшнего дня в этом и следующем месяце, напоминание накануне в 20:00.</p>
+      <button class="btn ghost" type="button" id="export-ics">Напоминания в календарь</button>
 
       <div class="row">
         <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Знакомство: только при первом запуске -->
+  <dialog id="onboard" class="sheet">
+    <form method="dialog">
+      <h2>Привет! Настроим за минуту</h2>
+      <p class="muted">Потом всё можно поменять в настройках.</p>
+      <label>Ставка за смену, ₽
+        <input type="number" id="ob-pay" inputmode="numeric" min="0" step="any" value="5000">
+      </label>
+      <label>Деньги приходят через, дней
+        <input type="number" id="ob-delay" inputmode="numeric" min="0" max="60" value="3">
+      </label>
+      <label>Цель на месяц, ₽ <span class="muted">(необязательно)</span>
+        <input type="number" id="ob-goal" inputmode="numeric" min="0" step="any" placeholder="например, 60000">
+      </label>
+      <div class="row">
+        <button class="btn ghost" value="skip" formnovalidate>Пропустить</button>
+        <button class="btn" value="save">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Заполнить по графику -->
+  <dialog id="fill-dialog" class="sheet">
+    <form method="dialog">
+      <h2>Заполнить по графику</h2>
+      <div class="presets" id="fill-presets" role="group" aria-label="График">
+        <button type="button" data-w="2" data-r="2">2/2</button>
+        <button type="button" data-w="5" data-r="2">5/2</button>
+        <button type="button" data-w="3" data-r="3">3/3</button>
+        <button type="button" data-w="1" data-r="3">1/3 <small>сутки через трое</small></button>
+        <button type="button" data-w="0" data-r="0">Свой</button>
+      </div>
+      <div class="pair">
+        <label>Работаю, дней
+          <input type="number" id="fill-w" inputmode="numeric" min="1" max="31" value="2">
+        </label>
+        <label>Отдыхаю, дней
+          <input type="number" id="fill-r" inputmode="numeric" min="0" max="31" value="2">
+        </label>
+      </div>
+      <label>Первый рабочий день
+        <input type="date" id="fill-start">
+      </label>
+      <div class="seg" id="fill-until" role="group" aria-label="До какого дня">
+        <button type="button" data-u="0" class="on" id="fill-u0">До конца месяца</button>
+        <button type="button" data-u="1" id="fill-u1">И следующий</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="fill-over"><span>Перезаписать заполненные <small class="muted">иначе дни, где уже что-то стоит, не трогаю</small></span></label>
+      <p class="muted fn-hint" id="fill-hint"></p>
+      <div class="row">
+        <button class="btn ghost" value="cancel" formnovalidate>Отмена</button>
+        <button class="btn" value="save" id="fill-go">Заполнить</button>
       </div>
     </form>
   </dialog>
@@ -132,7 +195,7 @@
     <form method="dialog">
       <h2 id="spend-title">Трата</h2>
       <label>На что
-        <input type="text" id="sp-name" maxlength="30" placeholder="например, квартира">
+        <input type="text" id="sp-name" maxlength="30" placeholder="например, аренда">
       </label>
       <label>Сколько, ₽
         <input type="number" id="sp-amt" inputmode="numeric" min="0" step="any" placeholder="25000">

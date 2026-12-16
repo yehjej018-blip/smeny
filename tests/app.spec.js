@@ -1,18 +1,61 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
-test.beforeEach(async ({ page }) => {
+/**
+ * Тестовые данные: обычный график на декабрь 2026, 13 смен по 5000 ₽.
+ * Новый человек начинает с пустого календаря, поэтому данные кладём сами.
+ */
+function fixture() {
+  const days = {};
+  const put = (n, t, note) => { days['2026-12-' + String(n).padStart(2, '0')] = note ? { t, note } : { t }; };
+  [13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 26, 27, 28].forEach((n) => put(n, 'shift'));
+  [16, 21, 25, 29, 30].forEach((n) => put(n, 'rest'));
+  put(12, 'rest', 'Медосмотр в 10:00');
+  put(31, 'holiday', 'Новый год');
+  const m = '2026-12';
+  return {
+    version: 3,
+    settings: { goal: 55000, delay: 3, maxStreak: 4, countGot: false },
+    types: [
+      { id: 'shift', name: 'Смена', short: 'смена', color: '#7b3fe4', pay: 5000, isShift: true },
+      { id: 'rest', name: 'Выходной', short: 'вых', color: '#3a3f4d', pay: 0, isShift: false },
+      { id: 'vacation', name: 'Отпуск', short: 'отпуск', color: '#2fb47c', pay: 0, isShift: false },
+      { id: 'holiday', name: 'Праздник', short: 'празд', color: '#f2b632', pay: 0, isShift: false },
+    ],
+    days,
+    spend: [
+      { id: 's1', m, name: 'Аренда', amt: 25000, date: '2026-12-22', paid: false },
+      { id: 's2', m, name: 'Коммуналка', amt: 3000, date: '', paid: false },
+      { id: 's3', m, name: 'Техника', amt: 10000, date: '', paid: false },
+      { id: 's4', m, name: 'Продукты', amt: 10000, date: '2026-12-31', paid: false },
+      { id: 's5', m, name: 'Разное', amt: 7000, date: '2026-12-31', paid: false },
+    ],
+    fines: [],
+    marathons: [],
+  };
+}
+
+/** Кладём данные один раз: после перезагрузки страницы остаётся то, что натапали */
+async function withData(page, state = fixture()) {
+  await page.addInitScript((s) => {
+    if (!localStorage.getItem('smeny.v1')) localStorage.setItem('smeny.v1', JSON.stringify(s));
+  }, state);
+}
+
+test.beforeEach(async ({ page }, info) => {
   await page.clock.setFixedTime(new Date('2026-12-11T12:00:00'));
+  if (!info.title.startsWith('новый:')) await withData(page);
   await page.goto('/');
 });
 
-const day = (page, n) => page.locator('.day[data-key="2026-12-' + String(n).padStart(2, '0') + '"]');
+const day = (page, n, m = 12, y = 2026) => page.locator('.day[data-key="' + y + '-' + String(m).padStart(2, '0') + '-' + String(n).padStart(2, '0') + '"]');
 
 test('декабрь уже заполнен: 13 смен и 65 000 ₽', async ({ page }) => {
   await expect(page.locator('#month-title')).toHaveText('Декабрь 2026');
   await expect(page.locator('#summary')).toContainText('13');
   await expect(page.locator('#summary')).toContainText('65 000 ₽');
-  await expect(day(page, 16)).toContainText('♥');
+  await expect(day(page, 16)).toContainText('вых');
+  await expect(page.locator('#onboard')).toBeHidden();
 });
 
 test('тап ставит смену, повторный снимает, после перезагрузки всё на месте', async ({ page }) => {
@@ -51,6 +94,7 @@ test('в деталях можно поставить свою сумму', asyn
 
 test('выплаты считаются со сдвигом и последняя 31 декабря', async ({ page }) => {
   await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#payouts-more').click();
   await expect(page.locator('#payouts li').last()).toContainText('31 декабря');
   await expect(page.locator('#payouts-total')).toContainText('65 000 ₽');
 });
@@ -71,7 +115,7 @@ test('цель считает только будущие деньги, приш
 test('траты: отметка оплаты уменьшает цель, новая трата добавляется', async ({ page }) => {
   await page.locator('#tabbar [data-go="money"]').click();
   await expect(page.locator('#spend-list .sp')).toHaveCount(5);
-  await page.locator('.sp', { hasText: 'Квартира' }).locator('.tick').click();
+  await page.locator('.sp', { hasText: 'Аренда' }).locator('.tick').click();
   await expect(page.locator('#goal .goal-head')).toContainText('30 000 ₽');
   await page.locator('#add-spend').click();
   await page.locator('#sp-name').fill('Наушники');
@@ -105,7 +149,10 @@ test('итоги: следующая смена и счётчики', async ({ p
   await expect(page.locator('#next-card')).toContainText('Послезавтра');
   await expect(page.locator('#next-card')).toContainText('13 декабря');
   await expect(page.locator('#next-card')).toContainText('Выходной 16 декабря');
-  await expect(page.locator('#stat-grid')).toContainText('0 / 13');
+  await expect(page.locator('#stat-grid')).toContainText('0 из 13');
+  await expect(page.locator('#stat-grid')).toContainText('Смен отработано');
+  await expect(page.locator('#stat-grid')).toContainText('Заработок за месяц');
+  await expect(page.locator('#stat-grid')).not.toContainText('Грязными');
   await expect(page.locator('#stat-grid')).toContainText('5 000 ₽');
   await expect(page.locator('.mc.on .mc-v')).toHaveText('65к');
 });
@@ -144,13 +191,19 @@ test('штрафы: вписал, чистый доход пересчиталс
   await expect(page.locator('#summary')).toContainText('65 000 ₽');
 });
 
-test('старые данные без штрафов получают штрафы из тарификатора', async ({ page }) => {
+test('старые данные без трат и штрафов: дни на месте, списки пустые, без чужих примеров', async ({ page }) => {
   await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('smeny.v1') || 'null') || window.Store.defaults();
-    delete s.fines; localStorage.setItem('smeny.v1', JSON.stringify(s));
+    const s = JSON.parse(localStorage.getItem('smeny.v1'));
+    delete s.fines; delete s.spend; delete s.marathons; s.version = 1;
+    localStorage.setItem('smeny.v1', JSON.stringify(s));
   });
   await page.reload();
-  await expect(page.locator('#summary')).toContainText('штрафы −3 363,27 ₽');
+  await expect(page.locator('#onboard')).toBeHidden();
+  await expect(page.locator('#summary')).toContainText('65 000 ₽');
+  await expect(page.locator('#summary')).not.toContainText('штрафы');
+  await page.locator('#tabbar [data-go="money"]').click();
+  await expect(page.locator('#spend-list .sp')).toHaveCount(0);
+  await expect(page.locator('#fines-list')).toContainText('Штрафов нет');
 });
 
 test('марафон: тап начала и конца красит дни, тап по марафону удаляет', async ({ page }) => {
@@ -207,4 +260,144 @@ test('возврат приходит плюсом с первой выплат�
   await expect(page.locator('#fines-list')).toContainText('+700 ₽');
   await expect(page.locator('#fines-net')).toContainText('Возвраты');
   await expect(day(page, 17).locator('.fb .back')).toHaveCount(1);
+});
+
+test('новый: чистый старт, знакомство спрашивает ставку и сохраняет', async ({ page }) => {
+  await expect(page.locator('#onboard')).toBeVisible();
+  await expect(page.locator('.day.filled')).toHaveCount(0);
+  await expect(page.locator('#palette .swatch[data-brush]')).toHaveText(['Смена', 'Выходной', 'Отпуск', 'Больничный', 'Марафон', 'Ластик', 'Детали']);
+  await expect(page.locator('#palette')).toContainText('Выходной');
+  await page.locator('#ob-pay').fill('6000');
+  await page.locator('#ob-delay').fill('2');
+  await page.locator('#ob-goal').fill('40000');
+  await page.locator('#onboard button[value="save"]').click();
+  await expect(page.locator('#onboard')).toBeHidden();
+  await day(page, 14).click();
+  await expect(page.locator('#summary')).toContainText('6 000 ₽');
+  await expect(page.locator('#goal')).toContainText('40 000 ₽');
+  await page.locator('#tabbar [data-go="money"]').click();
+  await expect(page.locator('#spend-list .sp')).toHaveCount(0);
+  await expect(page.locator('#payouts')).toContainText('16 декабря');
+  await page.reload();
+  await expect(page.locator('#onboard')).toBeHidden();
+});
+
+test('новый: «Пропустить» тоже больше не показывает знакомство', async ({ page }) => {
+  await page.locator('#onboard button[value="skip"]').click();
+  await page.reload();
+  await expect(page.locator('#onboard')).toBeHidden();
+});
+
+test('знакомство не показывается, если данные уже есть', async ({ page }) => {
+  await expect(page.locator('#onboard')).toBeHidden();
+  await expect(day(page, 13)).toContainText('смена');
+});
+
+test('заполнить по графику 2/2: январь с первого числа', async ({ page }) => {
+  await page.locator('#next').click();
+  await expect(page.locator('#month-title')).toHaveText('Январь 2027');
+  await page.locator('#open-fill').click();
+  await page.locator('#fill-presets [data-w="2"][data-r="2"]').click();
+  await page.locator('#fill-start').fill('2027-01-01');
+  await expect(page.locator('#fill-hint')).toContainText('16 дней');
+  await page.locator('#fill-go').click();
+  for (const n of [1, 2, 5, 6, 29, 30]) await expect(day(page, n, 1, 2027)).toContainText('смена');
+  for (const n of [3, 4, 7, 8, 31]) await expect(day(page, n, 1, 2027)).not.toContainText('смена');
+  await expect(page.locator('#summary')).toContainText('16');
+});
+
+test('заполнить по графику не трогает занятые дни, пока не включишь перезапись', async ({ page }) => {
+  await page.locator('#open-fill').click();
+  await page.locator('#fill-presets [data-w="2"][data-r="2"]').click();
+  await page.locator('#fill-start').fill('2026-12-01');
+  await page.locator('#fill-go').click();
+  await expect(day(page, 29)).toContainText('вых'); // рабочий по графику, но уже занят
+  await expect(day(page, 1)).toContainText('смена');
+  await expect(day(page, 3)).not.toContainText('смена');
+  await page.locator('#open-fill').click();
+  await page.locator('#fill-presets [data-w="2"][data-r="2"]').click();
+  await page.locator('#fill-start').fill('2026-12-01');
+  await page.locator('#fill-over').check();
+  await page.locator('#fill-go').click();
+  await expect(day(page, 29)).toContainText('смена');
+  await expect(day(page, 12).locator('.dot')).toHaveCount(1); // 12-е по графику отдых, заметка на месте
+  await expect(day(page, 12)).toContainText('вых');
+});
+
+test('выплаты: видно ближайшие 3, остальные по кнопке', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await expect(page.locator('#payouts li')).toHaveCount(3);
+  await expect(page.locator('#payouts li').first()).toContainText('16 декабря');
+  await expect(page.locator('#payouts-more')).toHaveText('Показать все (13)');
+  await page.locator('#payouts-more').click();
+  await expect(page.locator('#payouts li')).toHaveCount(13);
+  await expect(page.locator('#payouts-more')).toHaveText('Свернуть');
+  await page.locator('#payouts-more').click();
+  await expect(page.locator('#payouts li')).toHaveCount(3);
+});
+
+/** Синтетический свайп пальцем по сетке */
+async function swipe(page, dx, dy = 0) {
+  await page.locator('#grid').evaluate((el, [dx, dy]) => {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const target = document.elementFromPoint(x, y) || el;
+    const t = (cx, cy) => new Touch({ identifier: 1, target, clientX: cx, clientY: cy });
+    const fire = (type, cx, cy) => target.dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true,
+      touches: type === 'touchend' ? [] : [t(cx, cy)],
+      changedTouches: [t(cx, cy)],
+    }));
+    fire('touchstart', x, y);
+    fire('touchmove', x + dx / 2, y + dy / 2);
+    fire('touchmove', x + dx, y + dy);
+    fire('touchend', x + dx, y + dy);
+  }, [dx, dy]);
+}
+
+test('свайп влево и вправо листает месяц, короткий и вертикальный нет', async ({ page }) => {
+  await swipe(page, -120);
+  await expect(page.locator('#month-title')).toHaveText('Январь 2027');
+  await swipe(page, 120);
+  await expect(page.locator('#month-title')).toHaveText('Декабрь 2026');
+  await swipe(page, -30);
+  await expect(page.locator('#month-title')).toHaveText('Декабрь 2026');
+  await swipe(page, -60, 140);
+  await expect(page.locator('#month-title')).toHaveText('Декабрь 2026');
+  // тап по-прежнему красит день
+  await day(page, 2).click();
+  await expect(day(page, 2)).toContainText('смена');
+});
+
+test('долгое нажатие открывает детали дня', async ({ page }) => {
+  const box = await day(page, 13).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  await page.mouse.up();
+  await expect(page.locator('#day-dialog')).toBeVisible();
+  await expect(page.locator('#day-title')).toContainText('13 декабря');
+  await expect(day(page, 13)).toContainText('смена');
+});
+
+test('напоминания: файл календаря со сменами и будильником накануне', async ({ page }) => {
+  const ics = await page.evaluate(() => window.Smeny.buildIcs(window.Smeny.icsKeys(), new Date('2026-12-11T09:00:00Z')));
+  expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBeTruthy();
+  expect(ics.endsWith('END:VCALENDAR\r\n')).toBeTruthy();
+  expect(ics.split('\r\n').filter((l) => l === 'BEGIN:VEVENT')).toHaveLength(13);
+  expect(ics).toContain('UID:smena-20261213@smeny.local');
+  expect(ics).toContain('DTSTART;VALUE=DATE:20261213');
+  expect(ics).toContain('DTEND;VALUE=DATE:20261214');
+  expect(ics).toContain('DTSTAMP:20261211T090000Z');
+  expect(ics).toContain('TRIGGER:-PT4H');
+  expect(ics).not.toMatch(/[^\r]\n/);
+  await page.locator('#open-settings').click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#export-ics').click()]);
+  expect(dl.suggestedFilename()).toBe('smeny.ics');
+});
+
+test('настройки: у полей типа есть подписи', async ({ page }) => {
+  await page.locator('#open-settings').click();
+  const row = page.locator('.type-row').first();
+  for (const t of ['Название', 'Подпись в клетке', 'Ставка, ₽', 'Считать сменой']) await expect(row).toContainText(t);
 });
