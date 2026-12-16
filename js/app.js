@@ -706,7 +706,7 @@
       '<button type="button" class="icon-btn del" data-del="' + i + '" aria-label="Удалить тип">' + PH.x + '</button>' +
       '<div class="sub">' +
       '<input type="text" value="' + esc(t.short || '') + '" data-f="short" maxlength="10" aria-label="Подпись в клетке" placeholder="Подпись в клетке">' +
-      '<input type="number" value="' + (t.pay || 0) + '" data-f="pay" min="0" step="100" inputmode="numeric" aria-label="Ставка, ₽" placeholder="₽">' +
+      '<input type="number" value="' + (t.pay || 0) + '" data-f="pay" min="0" step="any" inputmode="numeric" aria-label="Ставка, ₽" placeholder="₽">' +
       '<label class="chk"><input type="checkbox" data-f="isShift"' + (t.isShift ? ' checked' : '') + '>смена</label>' +
       '</div>' +
       '</div>').join('');

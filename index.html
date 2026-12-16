@@ -89,7 +89,7 @@
       <h2 id="day-title">День</h2>
       <div class="type-pick" id="day-types"></div>
       <label>Сколько заработал, ₽ <span class="muted">(пусто = по ставке)</span>
-        <input type="number" id="day-amount" inputmode="numeric" min="0" step="100" placeholder="5000">
+        <input type="number" id="day-amount" inputmode="numeric" min="0" step="any" placeholder="5000">
       </label>
       <label>Заметка
         <input type="text" id="day-note" maxlength="60" placeholder="например, KEEP-ALIVE днём">
@@ -107,7 +107,7 @@
     <form method="dialog" id="settings-form">
       <h2>Настройки</h2>
       <label>Цель на месяц, ₽ <span class="muted">(если траты не заполнены)</span>
-        <input type="number" id="set-goal" inputmode="numeric" min="0" step="1000">
+        <input type="number" id="set-goal" inputmode="numeric" min="0" step="any">
       </label>
       <label>Выплата через, дней
         <input type="number" id="set-delay" inputmode="numeric" min="0" max="60">
@@ -135,7 +135,7 @@
         <input type="text" id="sp-name" maxlength="30" placeholder="например, квартира">
       </label>
       <label>Сколько, ₽
-        <input type="number" id="sp-amt" inputmode="numeric" min="0" step="100" placeholder="25000">
+        <input type="number" id="sp-amt" inputmode="numeric" min="0" step="any" placeholder="25000">
       </label>
       <label>К какому числу, если есть срок
         <input type="date" id="sp-date">
