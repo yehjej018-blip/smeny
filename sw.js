@@ -4,7 +4,7 @@
  * дальше отдаём из кэша и тихо обновляем его в фоне (stale-while-revalidate).
  * При изменении файлов достаточно поднять версию CACHE.
  */
-const CACHE = 'smeny-v16';
+const CACHE = 'smeny-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,8 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  // cache: 'reload' — мимо HTTP-кэша GitHub Pages (max-age=600), иначе в новый кэш попадали старые файлы
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -38,16 +39,16 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
 
+  // Сначала сеть (свежая версия сразу), без интернета или если сеть думает дольше 3 с, из кэша
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(request, { ignoreSearch: true });
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) cache.put(request, response.clone());
-          return response;
-        })
-        .catch(() => cached || cache.match('./index.html'));
-      return cached || network;
+      const fromCache = () => cache.match(request, { ignoreSearch: true }).then((r) => r || cache.match('./index.html'));
+      const network = fetch(request, { cache: 'no-cache' }).then((response) => {
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      });
+      const timeout = new Promise((res) => setTimeout(res, 3000)).then(async () => (await cache.match(request, { ignoreSearch: true })) || network);
+      try { return await Promise.race([network, timeout]); } catch (e) { return fromCache(); }
     })
   );
 });
