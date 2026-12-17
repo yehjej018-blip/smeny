@@ -835,18 +835,11 @@
     $('ex-what').value = '';
     $('ex-date').value = todayKey;
     $('ex-date').max = todayKey;
-    [...$('ex-chips').children].forEach((c) => c.classList.remove('on'));
     $('exp-dialog').showModal();
     setTimeout(() => $('ex-amt').focus(), 50);
   }
   $('add-exp').addEventListener('click', openExp);
   $('flow-exp').addEventListener('click', openExp);
-  $('ex-chips').addEventListener('click', (e) => {
-    const c = e.target.closest('button'); if (!c) return;
-    const on = !c.classList.contains('on');
-    [...$('ex-chips').children].forEach((x) => x.classList.remove('on'));
-    if (on) { c.classList.add('on'); $('ex-what').value = c.textContent; } else $('ex-what').value = '';
-  });
   $('exp-dialog').addEventListener('close', () => {
     const v = $('exp-dialog').returnValue;
     $('exp-dialog').returnValue = '';

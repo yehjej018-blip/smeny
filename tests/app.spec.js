@@ -426,7 +426,7 @@ test('на жизнь: лимит раскладывается по дням, р
   await page.locator('#num-dialog button[value="save"]').click();
   await page.locator('#flow-exp').click();
   await page.locator('#ex-amt').fill('350');
-  await page.locator('#ex-chips button', { hasText: 'Энергос' }).click();
+  await page.locator('#ex-what').fill('Энергос');
   await page.locator('#exp-dialog button[value="save"]').click();
   await expect(page.locator('.life-now b')).toHaveText('650 ₽');
   await expect(page.locator('#flow-val')).toHaveText('4 650 ₽');

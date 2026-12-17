@@ -423,6 +423,3 @@ input, select, textarea { font-size: 16px; }
 .ex-del { border: 0; background: none; color: var(--muted); font-size: 14px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
 .linkish { border: 0; background: none; color: var(--tab-on); font-weight: 600; font-size: 14px; padding: 8px 0 0; cursor: pointer; }
 .linkish[hidden] { display: none; }
-.ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
-.ex-chips button { border: 0; background: var(--cell); color: var(--text); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 99px; cursor: pointer; }
-.ex-chips button.on { background: var(--accent); color: #fff; }
