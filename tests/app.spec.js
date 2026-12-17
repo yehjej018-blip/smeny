@@ -401,3 +401,42 @@ test('настройки: у полей типа есть подписи', async
   const row = page.locator('.type-row').first();
   for (const t of ['Название', 'Подпись в клетке', 'Ставка, ₽', 'Считать сменой']) await expect(row).toContainText(t);
 });
+
+test('сверка: ввёл, сколько на руках, график считает от этой суммы', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#flow-fix').click();
+  await page.locator('#num-val').fill('3200');
+  await page.locator('#num-dialog button[value="save"]').click();
+  await expect(page.locator('#flow-val')).toHaveText('3 200 ₽');
+  await expect(page.locator('#flow-fixed')).toHaveText('Сверено сегодня');
+  await page.reload();
+  await page.locator('#tabbar [data-go="money"]').click();
+  await expect(page.locator('#flow-val')).toHaveText('3 200 ₽');
+});
+
+test('на жизнь: лимит раскладывается по дням, расход уменьшает «можно сегодня» и остаток', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#life-limit').click();
+  await page.locator('#num-val').fill('21000');
+  await page.locator('#num-dialog button[value="save"]').click();
+  // 11–31 декабря это 21 день, по 1000 ₽
+  await expect(page.locator('.life-now b')).toHaveText('1 000 ₽');
+  await page.locator('#flow-fix').click();
+  await page.locator('#num-val').fill('5000');
+  await page.locator('#num-dialog button[value="save"]').click();
+  await page.locator('#flow-exp').click();
+  await page.locator('#ex-amt').fill('350');
+  await page.locator('#ex-chips button', { hasText: 'Энергос' }).click();
+  await page.locator('#exp-dialog button[value="save"]').click();
+  await expect(page.locator('.life-now b')).toHaveText('650 ₽');
+  await expect(page.locator('#flow-val')).toHaveText('4 650 ₽');
+  await expect(page.locator('#life-list .ex')).toContainText('Энергос');
+  await expect(page.locator('#life-total')).toHaveText('350 ₽ из 21 000 ₽');
+  // перебор: дальше дни становятся скромнее, но без паники
+  await page.locator('#add-exp').click();
+  await page.locator('#ex-amt').fill('2000');
+  await page.locator('#exp-dialog button[value="save"]').click();
+  await expect(page.locator('.life-now.over b')).toHaveText('1 350 ₽');
+  await page.locator('#life-list .ex').first().locator('.ex-del').click();
+  await expect(page.locator('.life-now b')).toHaveText('650 ₽');
+});

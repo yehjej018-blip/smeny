@@ -312,11 +312,11 @@
     const more = perShift && diff < 0 ? Math.ceil(-diff / perShift) : 0;
     const left = mo.future.filter(isShift).length;
     let verdict;
-    if (!need) verdict = 'Все траты закрыты, дальше всё в плюс.';
+    if (!need) verdict = 'Все планы закрыты, дальше всё в плюс.';
     else if (diff >= 0) verdict = 'Хватает' + (diff ? ', сверху останется ' + rub(diff) : ' впритык') + '.';
     else verdict = 'Не хватает ' + rub(-diff) + (more ? ', это ещё ' + more + ' ' + plural(more, 'смена', 'смены', 'смен') : '') + '.';
     $('goal').innerHTML =
-      '<div class="goal-head"><span>' + (fromSpend ? 'Нужно на траты' : 'Цель') + '</span><b>' + rub(need) + '</b></div>' +
+      '<div class="goal-head"><span>' + (fromSpend ? 'Нужно на планы' : 'Цель') + '</span><b>' + rub(need) + '</b></div>' +
       '<div class="bar"><div style="width:' + pct + '%"></div></div>' +
       '<div class="goal-stats">' +
         '<div><b>' + rub(mo.coming) + '</b><span>ещё придёт' + (left ? ' за ' + left + ' ' + plural(left, 'смену', 'смены', 'смен') : '') + '</span></div>' +
@@ -345,7 +345,7 @@
         '<button type="button" class="tick" data-tick="' + i.id + '" aria-label="Оплачено">' + (i.paid ? PH.check : '') + '</button>' +
         '<button type="button" class="sp-body" data-edit="' + i.id + '"><span class="sp-name">' + esc(i.name) + '</span>' + status + '</button>' +
         '<b class="sp-amt">' + rub(i.amt) + '</b></li>';
-    }).join('') : '<li class="muted empty">Добавь, на что копишь: аренда, отпуск, техника. Цель посчитается сама.</li>';
+    }).join('') : '<li class="muted empty">Крупное со сроком: аренда, подарки, техника. Цель посчитается сама. Мелочи вроде еды пиши в «На жизнь».</li>';
   }
 
   /** Свёрнуто: только ближайшие 3 выплаты, которые ещё не пришли */
@@ -374,8 +374,55 @@
 
 
   // ---------- деньги по дням ----------
-  /** План денег на руках: + выплаты в свои даты, − траты к своим срокам (без срока в конце месяца) */
-  function flow(y, m) {
+  // ---------- на жизнь и сверка ----------
+  const exps = () => state.exp || (state.exp = []);
+  const cashFixes = () => state.cash || (state.cash = []);
+  /** Метка порядка: позже записанное всегда больше, даже в ту же миллисекунду */
+  const stamp = () => Math.max(Date.now(), ...exps().map((e) => e.ts || 0), ...cashFixes().map((f) => f.ts || 0)) + 1;
+  const lifeLimit = () => Math.max(0, Number(state.settings.life) || 0);
+  const expOn = (k) => exps().filter((e) => e.date === k);
+  const sumAmt = (a) => a.reduce((s, e) => s + (Number(e.amt) || 0), 0);
+  /** Последняя сверка не позже этого дня */
+  const fixUpTo = (k) => cashFixes().filter((f) => f.date <= k).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ts - b.ts)).pop();
+  /** «На жизнь» в текущем месяце: потрачено, сколько можно сегодня и сколько закладываем на каждый следующий день */
+  function lifeNow() {
+    const keys = monthKeys(now.getFullYear(), now.getMonth());
+    const lim = lifeLimit();
+    const month = exps().filter((e) => e.date.slice(0, 7) === todayKey.slice(0, 7));
+    const spent = sumAmt(month);
+    const before = sumAmt(month.filter((e) => e.date < todayKey));
+    const today = sumAmt(month.filter((e) => e.date === todayKey));
+    const after = keys.filter((k) => k > todayKey).length;
+    const left = after + 1;
+    const perDay = lim ? (lim - before) / left : 0;
+    const canToday = lim ? perDay - today : 0;
+    // недотраченное сегодня переходит на следующие дни, перебор их уменьшает
+    const ahead = lim && after ? Math.max(0, lim - spent) / after : 0;
+    return { lim, spent, today, canToday, ahead, after };
+  }
+  /** Сколько «на жизнь» уходит в этот день: прошлое и сегодня по записям, будущее по лимиту */
+  function lifeOut(k) {
+    if (k <= todayKey) return sumAmt(expOn(k));
+    if (k.slice(0, 7) === todayKey.slice(0, 7)) return lifeNow().ahead;
+    const d = parseKey(k);
+    return lifeLimit() / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  }
+
+  /** С чего месяц начинается: если раньше была сверка, переносим остаток с прошлого месяца */
+  function startBal(y, m, depth) {
+    const first = keyOf(new Date(y, m, 1));
+    const f = fixUpTo(keyOf(addDays(parseKey(first), -1)));
+    if (!f || (depth || 0) > 36) return 0;
+    const pm = new Date(y, m - 1, 1);
+    const prev = flow(pm.getFullYear(), pm.getMonth(), (depth || 0) + 1);
+    return prev[prev.length - 1].bal;
+  }
+
+  /**
+   * План денег на руках: + выплаты в свои даты, − планы к своим срокам (без срока в конце месяца),
+   * − «на жизнь». В день сверки остаток ставится ровно таким, как ввёл человек.
+   */
+  function flow(y, m, depth) {
     const keys = monthKeys(y, m);
     const inc = new Map(payoutsIn(y, m).map(([k, e]) => [k, e.sum]));
     const out = new Map();
@@ -383,8 +430,26 @@
       const k = i.date && keys.includes(i.date) ? i.date : keys[keys.length - 1];
       out.set(k, (out.get(k) || 0) + (Number(i.amt) || 0));
     });
-    let bal = 0;
-    return keys.map((k) => { bal += (inc.get(k) || 0) - (out.get(k) || 0); return { k, bal, inc: inc.get(k) || 0, out: out.get(k) || 0 }; });
+    const fixes = new Map();
+    cashFixes().slice().sort((a, b) => a.ts - b.ts).forEach((f) => { if (keys.includes(f.date)) fixes.set(f.date, f); });
+    let bal = startBal(y, m, depth);
+    const res = keys.map((k) => {
+      const f = fixes.get(k);
+      const life = lifeOut(k);
+      const o = out.get(k) || 0, n = inc.get(k) || 0;
+      if (f) {
+        // сверка: всё, что было до неё в этот день, уже внутри суммы; позже записанные расходы вычитаем
+        const later = sumAmt(expOn(k).filter((e) => (e.ts || 0) > f.ts));
+        bal = Number(f.amt) - later;
+        return { k, bal, inc: 0, out: 0, life: later, fix: true };
+      }
+      bal += n - o - life;
+      return { k, bal, inc: n, out: o, life };
+    });
+    // до сверки в этом месяце реальных цифр нет: рисуем ровно на уровне сверки, без ложных горок
+    const fi = res.map((p) => !!p.fix).lastIndexOf(true);
+    for (let i = 0; i < fi; i++) Object.assign(res[i], { bal: res[fi].bal + res[fi].life, inc: 0, out: 0, life: 0, pre: true });
+    return res;
   }
 
   let flowPts = [], flowSel = null;
@@ -417,11 +482,13 @@
     const X = (i) => P.l + (i / Math.max(1, pts.length - 1)) * (W - P.l - P.r);
     const Yv = (v) => P.t + (1 - (v - min) / (max - min || 1)) * (H - P.t - P.b);
     // точка на начало месяца + конец каждого дня: кривая идёт «шагом», но мягко
-    const XY = [[X(0), Yv(0)]];
+    const p0 = pts[0];
+    const XY = [[X(0), Yv(p0.pre ? p0.bal : p0.bal - p0.inc + p0.out + (p0.life || 0))]];
     pts.forEach((p, i) => XY.push([X(i) + 0.001 + (i ? 0 : 0.5), Yv(p.bal)]));
     const line = smooth(XY);
     const base = Yv(0);
     const area = line + ' L' + X(pts.length - 1).toFixed(1) + ' ' + (H - P.b) + ' L' + X(0) + ' ' + (H - P.b) + ' Z';
+    const negArea = line + ' L' + X(pts.length - 1).toFixed(1) + ' ' + base + ' L' + X(0) + ' ' + base + ' Z';
     const ti = pts.findIndex((p) => p.k === todayKey);
     const ticks = [0, 7, 14, 21, pts.length - 1].map((i) => '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle') + '">' + (i + 1) + '</text>').join('');
     const grid = [0.25, 0.5, 0.75].map((f) => { const v = min + (max - min) * f; return '<line x1="0" x2="' + W + '" y1="' + Yv(v) + '" y2="' + Yv(v) + '" class="gl"/>'; }).join('');
@@ -442,7 +509,7 @@
       '</defs>' + grid +
       '<line x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '" class="zero"/>' +
       '<path d="' + area + '" fill="url(#fa)"/>' +
-      '<path d="' + area + '" class="neg" clip-path="url(#neg)"/>' +
+      '<path d="' + negArea + '" class="neg" clip-path="url(#neg)"/>' +
       '<path d="' + line + '" class="line" stroke="url(#fl)" filter="url(#glow)"/>' +
       '<path d="' + line + '" class="line-past" clip-path="url(#past)"/>' +
       marks +
@@ -453,8 +520,10 @@
     const end = pts[pts.length - 1].bal;
     $('flow-min').textContent = 'к концу ' + signed(end);
     $('flow-min').className = 'flow-pill' + (end < 0 ? ' bad' : '');
-    const low = pts.reduce((a, p) => (p.bal < a.bal ? p : a), pts[0]);
-    const first = pts.find((p) => p.bal < 0);
+    const ahead = pts.filter((p) => p.k >= todayKey);
+    const look = ahead.length ? ahead : pts;
+    const low = look.reduce((a, p) => (p.bal < a.bal ? p : a), look[0]);
+    const first = look.find((p) => p.bal < 0);
     $('flow-note').innerHTML = first
       ? '<span class="neg-t">' + dayMonth(first.k) + ' уйдёшь в минус' + (low.k !== first.k ? ', глубже всего ' + dayMonth(low.k) + ': ' : ' на ') + rub(-low.bal) + '.</span> Сдвинь трату или добавь смен до этой даты.'
       : 'В минус не уходишь ни разу. Веди пальцем по графику, покажу любой день.';
@@ -470,7 +539,8 @@
     $('flow-val').textContent = (p.bal < 0 ? '−' : '') + rub(Math.abs(p.bal));
     $('flow-val').classList.toggle('bad', p.bal < 0);
     const names = spendOf(cur.y, cur.m).filter((s) => (s.date && s.date === p.k) || (!s.date && idx === pts.length - 1)).map((s) => esc(s.name));
-    $('flow-ev').innerHTML = (p.inc ? '<em class="in">+' + rub(p.inc) + ' выплата</em>' : '') + (p.out ? '<em class="out">−' + rub(p.out) + (names.length ? ' ' + names.join(', ') : '') + '</em>' : '');
+    const lifeTag = p.life >= 1 ? '<em class="life">−' + rub(p.life) + (p.k > todayKey ? ' на жизнь' : ' расходы') + '</em>' : '';
+    $('flow-ev').innerHTML = (p.fix ? '<em class="fix">сверено</em>' : '') + (p.inc ? '<em class="in">+' + rub(p.inc) + ' выплата</em>' : '') + (p.out ? '<em class="out">−' + rub(p.out) + (names.length ? ' ' + names.join(', ') : '') + '</em>' : '') + lifeTag;
   }
 
   (function flowScrub() {
@@ -577,6 +647,7 @@
     renderPalette();
     renderGoal();
     renderSpend();
+    renderLife();
     renderPayouts();
     renderFines();
     renderMarathons();
@@ -680,7 +751,7 @@
   function openSpend(id) {
     const i = (state.spend || []).find((x) => x.id === id);
     spendEditing = i ? i.id : null;
-    $('spend-title').textContent = i ? 'Трата' : 'Новая трата';
+    $('spend-title').textContent = i ? 'План' : 'Новый план';
     $('sp-name').value = i ? i.name : '';
     $('sp-amt').value = i ? i.amt : '';
     $('sp-date').value = i ? i.date || '' : '';
@@ -714,6 +785,117 @@
       else state.spend.push({ id: 's' + Date.now().toString(36), m: ymOf(cur.y, cur.m), name, amt, date, paid: false });
     }
     spendEditing = null;
+    persist();
+  });
+
+  // ---------- на жизнь: расходы, лимит, сверка ----------
+  const EXP_SHORT = 5;
+  let expOpen = false;
+  function renderLife() {
+    const L = lifeNow();
+    const isNow = cur.y === now.getFullYear() && cur.m === now.getMonth();
+    const ym = ymOf(cur.y, cur.m);
+    const list = exps().filter((e) => e.date.slice(0, 7) === ym).sort((a, b) => (a.date === b.date ? b.ts - a.ts : a.date < b.date ? 1 : -1));
+    const spent = sumAmt(list);
+    $('life-total').textContent = L.lim ? rub(spent) + ' из ' + rub(L.lim) : spent ? rub(spent) : '';
+    let top = '';
+    if (isNow && L.lim) {
+      top = L.canToday >= 0
+        ? '<div class="life-now"><span>Можно сегодня</span><b>' + rub(L.canToday) + '</b></div>' +
+          '<p class="muted small life-tip">' + (L.after ? 'Дальше по ' + rub(L.ahead) + ' в день. Сэкономишь — завтра станет больше.' : 'Последний день месяца.') + '</p>'
+        : '<div class="life-now over"><span>Сегодня сверху</span><b>' + rub(-L.canToday) + '</b></div>' +
+          '<p class="muted small life-tip">Ничего страшного, раскидаю на остальные дни: дальше по ' + rub(L.ahead) + ' в день.</p>';
+    } else if (!L.lim) {
+      top = '<p class="muted small life-tip">Сколько в месяц уходит на еду, перекусы и мелочи? Поставь примерно, я разложу по дням и график станет честным.</p>';
+    }
+    const shown = expOpen ? list : list.slice(0, EXP_SHORT);
+    $('life-list').innerHTML = shown.map((e) =>
+      '<li class="ex" data-id="' + e.id + '"><span><b>' + esc(e.what || 'Расход') + '</b><small>' + (e.date === todayKey ? 'сегодня' : dayMonth(e.date)) + '</small></span>' +
+      '<b class="ex-amt">−' + rub2(e.amt) + '</b><button type="button" class="ex-del" data-del="' + e.id + '" aria-label="Удалить">✕</button></li>').join('');
+    $('life-top').innerHTML = top;
+    const more = $('life-more');
+    more.hidden = list.length <= EXP_SHORT;
+    more.textContent = expOpen ? 'Свернуть' : 'Показать все (' + list.length + ')';
+    $('life-limit').textContent = L.lim ? 'Лимит ' + rub(L.lim) : 'Поставить лимит';
+    const f = fixUpTo(todayKey);
+    $('flow-fixed').textContent = f ? 'Сверено ' + (f.date === todayKey ? 'сегодня' : dayMonth(f.date)) : 'Не совпадает? Нажми и поправь';
+  }
+  $('life-more').addEventListener('click', () => { expOpen = !expOpen; renderLife(); });
+  $('life-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const x = exps().find((i) => i.id === b.dataset.del);
+    state.exp = exps().filter((i) => i.id !== b.dataset.del);
+    persist();
+    if (x) toast('Удалено: ' + (x.what || 'расход') + ' ' + rub2(x.amt));
+  });
+
+  // быстрый расход
+  function openExp() {
+    $('ex-amt').value = '';
+    $('ex-what').value = '';
+    $('ex-date').value = todayKey;
+    $('ex-date').max = todayKey;
+    [...$('ex-chips').children].forEach((c) => c.classList.remove('on'));
+    $('exp-dialog').showModal();
+    setTimeout(() => $('ex-amt').focus(), 50);
+  }
+  $('add-exp').addEventListener('click', openExp);
+  $('flow-exp').addEventListener('click', openExp);
+  $('ex-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('button'); if (!c) return;
+    const on = !c.classList.contains('on');
+    [...$('ex-chips').children].forEach((x) => x.classList.remove('on'));
+    if (on) { c.classList.add('on'); $('ex-what').value = c.textContent; } else $('ex-what').value = '';
+  });
+  $('exp-dialog').addEventListener('close', () => {
+    const v = $('exp-dialog').returnValue;
+    $('exp-dialog').returnValue = '';
+    if (v !== 'save') return;
+    const amt = Math.max(0, Number(String($('ex-amt').value).replace(',', '.')) || 0);
+    if (!amt) return toast('Нужна сумма');
+    const date = $('ex-date').value && $('ex-date').value <= todayKey ? $('ex-date').value : todayKey;
+    const ts = stamp();
+    exps().push({ id: 'e' + ts.toString(36) + Math.random().toString(36).slice(2, 6), date, amt, what: $('ex-what').value.trim().slice(0, 30), ts });
+    if (navigator.vibrate) navigator.vibrate(8);
+    persist();
+  });
+
+  // лимит и сверка: один маленький диалог с одним полем
+  let numMode = null;
+  function openNum(mode) {
+    numMode = mode;
+    const fix = mode === 'cash';
+    $('num-title').textContent = fix ? 'Сколько сейчас на руках?' : 'На жизнь в месяц';
+    $('num-hint').textContent = fix
+      ? 'Посчитаю дальше от этой суммы. Всё, что пришло и ушло раньше, уже внутри, поэтому старые смены и поездки больше не мешают.'
+      : 'Еда, перекусы, энергетики, подарки, проезд. Примерно, точно не надо: если потратишь больше, остальные дни просто станут скромнее.';
+    $('num-val').value = fix ? '' : lifeLimit() || '';
+    $('num-val').placeholder = fix ? 'например, 3200' : 'например, 15000';
+    $('num-del').hidden = fix ? !cashFixes().some((f) => f.date === todayKey) : !lifeLimit();
+    $('num-del').textContent = fix ? 'Убрать' : 'Без лимита';
+    $('num-dialog').showModal();
+    setTimeout(() => $('num-val').focus(), 50);
+  }
+  $('flow-fix').addEventListener('click', () => openNum('cash'));
+  $('flow-val').addEventListener('click', () => { if (flowSel == null) openNum('cash'); });
+  $('life-limit').addEventListener('click', () => openNum('life'));
+  $('num-dialog').addEventListener('close', () => {
+    const v = $('num-dialog').returnValue;
+    $('num-dialog').returnValue = '';
+    const n = Number(String($('num-val').value).replace(/\s/g, '').replace(',', '.'));
+    if (numMode === 'cash') {
+      if (v === 'del') state.cash = cashFixes().filter((f) => f.date !== todayKey);
+      else if (v === 'save') {
+        if (!isFinite(n) || $('num-val').value === '') return toast('Нужна сумма');
+        state.cash = cashFixes().filter((f) => f.date !== todayKey);
+        state.cash.push({ date: todayKey, amt: n, ts: stamp() });
+        cur = { y: now.getFullYear(), m: now.getMonth() };
+      } else return;
+    } else {
+      if (v === 'del') state.settings.life = 0;
+      else if (v === 'save') state.settings.life = Math.max(0, n || 0);
+      else return;
+    }
     persist();
   });
 

@@ -4,6 +4,9 @@
  * spend: [{ id, m: 'YYYY-MM', name, amt, date?: 'YYYY-MM-DD', paid }]
  * fines: [{ id, date: 'YYYY-MM-DD', amt, why }] — штрафы, вычитаются из заработка этого дня
  * marathons: [{ id, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', name, color }] — марафоны смен, отдельная подсветка дней
+ * exp: [{ id, date: 'YYYY-MM-DD', amt, what, ts }] — мелкие расходы «на жизнь»: еда, перекус, подарки
+ * cash: [{ date: 'YYYY-MM-DD', amt, ts }] — сверка: сколько реально было на руках, дальше считаем от неё
+ * settings.life — лимит «на жизнь» в месяц, раскладывается по оставшимся дням
  */
 (function () {
   const KEY = 'smeny.v1';
@@ -19,12 +22,14 @@
   function defaults() {
     return {
       version: 3,
-      settings: { goal: 0, delay: 3, maxStreak: 4, countGot: false },
+      settings: { goal: 0, delay: 3, maxStreak: 4, countGot: false, life: 0 },
       types: DEFAULT_TYPES.map((t) => ({ ...t })),
       days: {},
       spend: [],
       fines: [],
       marathons: [],
+      exp: [],
+      cash: [],
     };
   }
 
@@ -44,6 +49,9 @@
       // штрафы появились в третьей
       if (!Array.isArray(s.fines)) { s.fines = []; s.version = 3; }
       if (!Array.isArray(s.marathons)) s.marathons = [];
+      // расходы и сверка появились позже: просто пустые списки, старое не трогаем
+      if (!Array.isArray(s.exp)) s.exp = [];
+      if (!Array.isArray(s.cash)) s.cash = [];
       return s;
     } catch (e) {
       return defaults();

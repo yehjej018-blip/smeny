@@ -400,3 +400,29 @@ input, select, textarea { font-size: 16px; }
 .next-card { color: #fff; }
 .card .btn.ghost, .goal .btn.ghost { background: var(--cell); }
 .fines-net b.zero { color: var(--muted); }
+
+/* на жизнь и сверка */
+.flow-val { cursor: pointer; }
+.flow-acts, .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.flow-acts .btn, .row2 .btn { padding-left: 8px; padding-right: 8px; font-size: 14px; }
+.flow-acts .btn small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+.flow-ev em.life { color: var(--muted); background: var(--cell); }
+.flow-ev em.fix { color: var(--pill-text); background: rgba(123,63,228,.18); }
+.life-now { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(53,196,124,.12); }
+.life-now span { font-size: 14px; color: var(--muted); font-weight: 600; }
+.life-now b { font-size: 24px; font-weight: 800; color: var(--ok); font-variant-numeric: tabular-nums; }
+.life-now.over { background: rgba(255,92,108,.12); }
+.life-now.over b { color: var(--out-text); }
+.life-tip { margin-top: 6px; }
+.life ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ex { display: grid; grid-template-columns: 1fr auto 32px; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ex:first-child { border-top: 0; }
+.ex span b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex span small { display: block; font-size: 12px; color: var(--muted); }
+.ex-amt { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ex-del { border: 0; background: none; color: var(--muted); font-size: 14px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+.linkish { border: 0; background: none; color: var(--tab-on); font-weight: 600; font-size: 14px; padding: 8px 0 0; cursor: pointer; }
+.linkish[hidden] { display: none; }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
+.ex-chips button { border: 0; background: var(--cell); color: var(--text); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 99px; cursor: pointer; }
+.ex-chips button.on { background: var(--accent); color: #fff; }
