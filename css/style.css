@@ -146,7 +146,7 @@ button, input { font: inherit; color: inherit; }
 .goal:empty { display: none; }
 .goal-head, .card-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
 .goal-head b { font-size: 20px; }
-.goal-stats { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 6px; }
+.goal-stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 6px; }
 .goal-stats div:last-child { text-align: right; }
 .goal-stats b { display: block; font-size: 18px; }
 .goal-stats span { font-size: 12px; color: var(--muted); }
@@ -265,8 +265,9 @@ dialog input[type="date"] { -webkit-appearance: none; appearance: none; min-heig
 .flow-val { display: block; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .flow-val.bad { color: var(--danger); }
 .flow-top > div:first-child { min-width: 0; flex: 1; }
-.flow-ev { display: flex; gap: 6px; height: 24px; margin-top: 4px; overflow: hidden; white-space: nowrap; }
-.flow-ev em { flex: none; }
+.flow-ev { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; margin-top: 4px; }
+.flow-ev em { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-ev em.fix, .flow-ev em.in { flex: none; }
 .flow-ev em { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; }
 .flow-ev em.in { color: var(--ok); background: rgba(53,196,124,.14); }
 .flow-ev em.out { color: var(--out-text); background: rgba(255,92,108,.14); }
@@ -423,3 +424,5 @@ input, select, textarea { font-size: 16px; }
 .ex-del { border: 0; background: none; color: var(--muted); font-size: 14px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
 .linkish { border: 0; background: none; color: var(--tab-on); font-weight: 600; font-size: 14px; padding: 8px 0 0; cursor: pointer; }
 .linkish[hidden] { display: none; }
+.flow-top { position: relative; }
+.flow-top > .flow-pill { position: absolute; right: 0; top: 0; }

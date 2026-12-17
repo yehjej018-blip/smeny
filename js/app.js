@@ -136,20 +136,8 @@
 
   /** Хватает ли денег к сроку каждой траты: будущие выплаты раскладываются по датам */
   function coverage(y, m) {
-    const mo = money(y, m);
-    const base = state.settings.countGot ? mo.got : 0;
-    const by = (lim) => base + mo.future
-      .filter((k) => !lim || keyOf(payDate(k)) <= lim)
-      .reduce((s, k) => s + amountOf(k), 0);
-    const items = spendOf(y, m).filter((i) => !i.paid)
-      .slice().sort((p, q) => (p.date || '9999') < (q.date || '9999') ? -1 : 1);
-    let need = 0;
     const res = new Map();
-    items.forEach((i) => {
-      need += Number(i.amt) || 0;
-      const have = by(i.date || null);
-      res.set(i.id, { ok: have >= need, short: Math.max(0, need - have) });
-    });
+    flow(y, m).plans.forEach((v, id) => res.set(id, { ok: v.short <= 0, short: v.short, k: v.k }));
     return res;
   }
 
@@ -299,35 +287,52 @@
   function renderGoal() {
     const items = spendOf(cur.y, cur.m);
     const fromSpend = items.length > 0;
-    const need = fromSpend
-      ? items.filter((i) => !i.paid).reduce((s, i) => s + (Number(i.amt) || 0), 0)
-      : Number(state.settings.goal) || 0;
-    if (!fromSpend && !need) { $('goal').innerHTML = ''; return; }
-    const mo = money(cur.y, cur.m);
-    const withGot = !!state.settings.countGot;
-    const have = mo.coming + (withGot ? mo.got : 0);
-    const pct = need ? Math.min(100, Math.round((have / need) * 100)) : 100;
-    const diff = have - need;
     const perShift = (state.types.find((t) => t.isShift) || {}).pay || 0;
-    const more = perShift && diff < 0 ? Math.ceil(-diff / perShift) : 0;
-    const left = mo.future.filter(isShift).length;
-    let verdict;
+    const mo = money(cur.y, cur.m);
+    if (!fromSpend) {
+      // просто цель заработка на месяц: сравниваем с тем, что выйдет за все смены месяца
+      const need = Number(state.settings.goal) || 0;
+      if (!need) { $('goal').innerHTML = ''; return; }
+      const pct = Math.min(100, Math.round((mo.total / need) * 100));
+      const diff = mo.total - need;
+      const more = perShift && diff < 0 ? Math.ceil(-diff / perShift) : 0;
+      $('goal').innerHTML =
+        '<div class="goal-head"><span>Цель на месяц</span><b>' + rub(need) + '</b></div>' +
+        '<div class="bar"><div style="width:' + pct + '%"></div></div>' +
+        '<div class="goal-stats"><div><b>' + rub(mo.total) + '</b><span>выйдет за смены месяца</span></div><div><b>' + pct + '%</b><span>от цели</span></div></div>' +
+        '<p class="verdict ' + (diff >= 0 ? 'ok' : 'bad') + '">' + (diff >= 0 ? 'Цель закрыта' + (diff ? ', сверху ' + rub(diff) : '') + '.' : 'До цели ' + rub(-diff) + (more ? ', это ещё ' + more + ' ' + plural(more, 'смена', 'смены', 'смен') : '') + '.') + '</p>';
+      return;
+    }
+    // планы считаем по тому же графику, что и «На руках»: одни цифры везде
+    const pts = flow(cur.y, cur.m);
+    const need = items.filter((i) => !i.paid).reduce((s, i) => s + (Number(i.amt) || 0), 0);
+    const shorts = [...pts.plans.values()];
+    const short = shorts.reduce((s, v) => s + v.short, 0);
+    const firstBad = shorts.filter((v) => v.short > 0).sort((a, b) => (a.k < b.k ? -1 : 1))[0];
+    const end = pts[pts.length - 1].bal;
+    const isCur = cur.y === now.getFullYear() && cur.m === now.getMonth();
+    const fromKey = isCur ? todayKey : todayKey > pts[pts.length - 1].k ? pts[pts.length - 1].k : '';
+    const coming = pts.filter((p) => p.k > fromKey).reduce((s, p) => s + (p.inc || 0), 0);
+    const ti = pts.findIndex((p) => p.k === todayKey);
+    const hand = ti >= 0 ? pts[ti].bal + pts[ti].due : null;
+    const pct = need ? Math.max(0, Math.min(100, Math.round(((need + Math.min(0, end)) / need) * 100))) : 100;
+    const more = perShift && end < 0 ? Math.ceil(-end / perShift) : 0;
+    const fixed = !!fixUpTo(keyOf(new Date(cur.y, cur.m + 1, 0)));
+    let verdict, ok = short <= 0 && end >= 0;
     if (!need) verdict = 'Все планы закрыты, дальше всё в плюс.';
-    else if (diff >= 0) verdict = 'Хватает' + (diff ? ', сверху останется ' + rub(diff) : ' впритык') + '.';
-    else verdict = 'Не хватает ' + rub(-diff) + (more ? ', это ещё ' + more + ' ' + plural(more, 'смена', 'смены', 'смен') : '') + '.';
+    else if (end < 0) verdict = 'К концу месяца не хватит ' + rub(-end) + (more ? ', это ещё ' + more + ' ' + plural(more, 'смена', 'смены', 'смен') : '') + '.';
+    else if (short > 0) verdict = 'К концу хватит' + (end >= 1 ? ', сверху ' + rub(end) : '') + ', но не по срокам: ' + (firstBad.k === todayKey ? 'сегодня' : dayMonth(firstBad.k)) + ' денег ещё не хватает. Сдвинь план на после выплат.';
+    else verdict = 'Хватает' + (end >= 1 ? ', сверху останется ' + rub(end) : ' впритык') + '.';
     $('goal').innerHTML =
-      '<div class="goal-head"><span>' + (fromSpend ? 'Нужно на планы' : 'Цель') + '</span><b>' + rub(need) + '</b></div>' +
+      '<div class="goal-head"><span>Нужно на планы</span><b>' + rub(need) + '</b></div>' +
       '<div class="bar"><div style="width:' + pct + '%"></div></div>' +
       '<div class="goal-stats">' +
-        '<div><b>' + rub(mo.coming) + '</b><span>ещё придёт' + (left ? ' за ' + left + ' ' + plural(left, 'смену', 'смены', 'смен') : '') + '</span></div>' +
+        (hand != null && fixed ? '<div><b>' + (hand < 0 ? '−' : '') + rub(Math.abs(hand)) + '</b><span>на руках сейчас</span></div>' : '') +
+        '<div><b>' + rub(coming) + '</b><span>ещё придёт</span></div>' +
         '<div><b>' + pct + '%</b><span>покрыто</span></div>' +
       '</div>' +
-      '<p class="verdict ' + (diff >= 0 ? 'ok' : 'bad') + '">' + verdict + '</p>' +
-      '<div class="seg" role="group" aria-label="Что считать в цели">' +
-        '<button type="button" data-got="0" class="' + (withGot ? '' : 'on') + '">Только будущие</button>' +
-        '<button type="button" data-got="1" class="' + (withGot ? 'on' : '') + '">+ уже пришло</button>' +
-      '</div>' +
-      (mo.got ? '<p class="muted small">Уже пришло ' + rub(mo.got) + (withGot ? ', считаю в цели.' : ', в цели не считаю.') + '</p>' : '');
+      '<p class="verdict ' + (ok ? 'ok' : 'bad') + '">' + verdict + '</p>' +
+      (fixed ? '' : '<p class="muted small">Без сверки считаю, что всё пришедшее в этом месяце ещё на руках. Нажми «Сколько на руках» во вкладке «Деньги», будет точно.</p>');
   }
 
   function renderSpend() {
@@ -339,6 +344,8 @@
     $('spend-list').innerHTML = items.length ? items.map((i) => {
       const c = cov.get(i.id);
       const status = i.paid ? '<span class="st done">Оплачено</span>'
+        : i.date && i.date < todayKey && cur.y === now.getFullYear() && cur.m === now.getMonth()
+          ? (c && c.ok ? '<span class="st ok">Срок прошёл, денег хватает</span>' : '<span class="st bad">Срок прошёл, не хватает ' + rub(c ? c.short : i.amt) + '</span>')
         : c && c.ok ? '<span class="st ok">' + (i.date ? 'Успеваешь к ' + dayMonth(i.date) : 'Хватает') + '</span>'
         : '<span class="st bad">' + (i.date ? 'К ' + dayMonth(i.date) + ' не хватит ' : 'Не хватит ') + rub(c ? c.short : i.amt) + '</span>';
       return '<li class="sp' + (i.paid ? ' paid' : '') + '" data-id="' + i.id + '">' +
@@ -378,7 +385,7 @@
   const exps = () => state.exp || (state.exp = []);
   const cashFixes = () => state.cash || (state.cash = []);
   /** Метка порядка: позже записанное всегда больше, даже в ту же миллисекунду */
-  const stamp = () => Math.max(Date.now(), ...exps().map((e) => e.ts || 0), ...cashFixes().map((f) => f.ts || 0)) + 1;
+  const stamp = () => Math.max(Date.now(), ...exps().map((e) => e.ts || 0), ...cashFixes().map((f) => f.ts || 0), ...(state.spend || []).map((i) => i.paidTs || 0)) + 1;
   const lifeLimit = () => Math.max(0, Number(state.settings.life) || 0);
   const expOn = (k) => exps().filter((e) => e.date === k);
   const sumAmt = (a) => a.reduce((s, e) => s + (Number(e.amt) || 0), 0);
@@ -425,30 +432,60 @@
   function flow(y, m, depth) {
     const keys = monthKeys(y, m);
     const inc = new Map(payoutsIn(y, m).map(([k, e]) => [k, e.sum]));
+    const last = keys[keys.length - 1];
+    const isCur = ymOf(y, m) === todayKey.slice(0, 7);
+    // где план забирает деньги: неоплаченный в свой срок (просроченный сегодня, без срока в конце месяца),
+    // оплаченный в день отметки
     const out = new Map();
     spendOf(y, m).forEach((i) => {
-      const k = i.date && keys.includes(i.date) ? i.date : keys[keys.length - 1];
-      out.set(k, (out.get(k) || 0) + (Number(i.amt) || 0));
+      let k, ts = 0;
+      if (i.paid) {
+        k = i.paidOn && keys.includes(i.paidOn) ? i.paidOn : i.date && keys.includes(i.date) ? i.date : last;
+        if (isCur && k > todayKey) k = todayKey;
+        ts = i.paidTs || 0;
+        // оплаченное важно только после сверки: до неё оно уже внутри суммы, а без сверки считаем только приход
+        const f = fixUpTo(k);
+        if (!f || (f.date === k && ts <= f.ts)) return;
+      } else {
+        k = i.date && keys.includes(i.date) ? i.date : last;
+        if (isCur && k < todayKey) k = todayKey;
+      }
+      const arr = out.get(k) || [];
+      arr.push({ i, ts, amt: Number(i.amt) || 0 });
+      out.set(k, arr);
     });
     const fixes = new Map();
     cashFixes().slice().sort((a, b) => a.ts - b.ts).forEach((f) => { if (keys.includes(f.date)) fixes.set(f.date, f); });
     let bal = startBal(y, m, depth);
+    const plans = new Map();
     const res = keys.map((k) => {
       const f = fixes.get(k);
-      const life = lifeOut(k);
-      const o = out.get(k) || 0, n = inc.get(k) || 0;
+      const n = inc.get(k) || 0;
+      // в день сверки: оплаченное до неё уже внутри суммы, неоплаченное всё ещё впереди
+      const items = (out.get(k) || []).filter((x) => !f || !x.i.paid || x.ts > f.ts)
+        .sort((a, b) => (a.i.paid === b.i.paid ? 0 : a.i.paid ? -1 : 1));
+      let life, pt = {};
       if (f) {
-        // сверка: всё, что было до неё в этот день, уже внутри суммы; позже записанные расходы вычитаем
-        const later = sumAmt(expOn(k).filter((e) => (e.ts || 0) > f.ts));
-        bal = Number(f.amt) - later;
-        return { k, bal, inc: 0, out: 0, life: later, fix: true };
+        life = sumAmt(expOn(k).filter((e) => (e.ts || 0) > f.ts));
+        bal = Number(f.amt) + (f.pend ? n : 0) - life;
+        pt = { fix: true, inc: f.pend ? n : 0 };
+      } else {
+        life = lifeOut(k);
+        bal += n - life;
+        pt = { inc: n };
       }
-      bal += n - o - life;
-      return { k, bal, inc: n, out: o, life };
+      let o = 0, due = 0; const names = [];
+      items.forEach((x) => {
+        bal -= x.amt; o += x.amt; if (!x.i.paid) due += x.amt; names.push(x.i.name);
+        if (!x.i.paid) plans.set(x.i.id, { k, bal, short: Math.min(x.amt, Math.max(0, -bal)) });
+      });
+      return Object.assign({ k, bal, out: o, due, life, names }, pt);
     });
+    res.plans = plans;
     // до сверки в этом месяце реальных цифр нет: рисуем ровно на уровне сверки, без ложных горок
     const fi = res.map((p) => !!p.fix).lastIndexOf(true);
-    for (let i = 0; i < fi; i++) Object.assign(res[i], { bal: res[fi].bal + res[fi].life, inc: 0, out: 0, life: 0, pre: true });
+    const fb = fi >= 0 ? res[fi].bal + res[fi].life + res[fi].out - (res[fi].inc || 0) : 0;
+    for (let i = 0; i < fi; i++) Object.assign(res[i], { bal: fb, inc: 0, out: 0, life: 0, pre: true });
     return res;
   }
 
@@ -525,7 +562,7 @@
     const low = look.reduce((a, p) => (p.bal < a.bal ? p : a), look[0]);
     const first = look.find((p) => p.bal < 0);
     $('flow-note').innerHTML = first
-      ? '<span class="neg-t">' + dayMonth(first.k) + ' уйдёшь в минус' + (low.k !== first.k ? ', глубже всего ' + dayMonth(low.k) + ': ' : ' на ') + rub(-low.bal) + '.</span> Сдвинь трату или добавь смен до этой даты.'
+      ? '<span class="neg-t">' + (first.k === todayKey ? 'Уже сегодня минус' : dayMonth(first.k) + ' уйдёшь в минус') + (low.k !== first.k ? ', глубже всего ' + dayMonth(low.k) + ': ' : ' на ') + rub(-low.bal) + '.</span> Сдвинь план или добавь смен до этой даты.'
       : 'В минус не уходишь ни разу. Веди пальцем по графику, покажу любой день.';
     flowSel = null; flowHead();
   }
@@ -535,12 +572,13 @@
     const ti = pts.findIndex((p) => p.k === todayKey);
     const idx = typeof i === 'number' ? i : ti >= 0 ? ti : todayKey > pts[pts.length - 1].k ? pts.length - 1 : 0;
     const p = pts[idx];
+    const shownBal = typeof i !== 'number' && idx === ti ? p.bal + (p.due || 0) : p.bal;
     $('flow-cap').textContent = typeof i === 'number' ? dayMonth(p.k) + ', ' + WD_LONG[(parseKey(p.k).getDay() + 6) % 7] : ti >= 0 ? 'На руках сегодня' : 'На руках ' + dayMonth(p.k);
-    $('flow-val').textContent = (p.bal < 0 ? '−' : '') + rub(Math.abs(p.bal));
-    $('flow-val').classList.toggle('bad', p.bal < 0);
-    const names = spendOf(cur.y, cur.m).filter((s) => (s.date && s.date === p.k) || (!s.date && idx === pts.length - 1)).map((s) => esc(s.name));
+    $('flow-val').textContent = (shownBal < 0 ? '−' : '') + rub(Math.abs(shownBal));
+    $('flow-val').classList.toggle('bad', shownBal < 0);
+    const names = (p.names || []).map(esc);
     const lifeTag = p.life >= 1 ? '<em class="life">−' + rub(p.life) + (p.k > todayKey ? ' на жизнь' : ' расходы') + '</em>' : '';
-    $('flow-ev').innerHTML = (p.fix ? '<em class="fix">сверено</em>' : '') + (p.inc ? '<em class="in">+' + rub(p.inc) + ' выплата</em>' : '') + (p.out ? '<em class="out">−' + rub(p.out) + (names.length ? ' ' + names.join(', ') : '') + '</em>' : '') + lifeTag;
+    $('flow-ev').innerHTML = (p.fix ? '<em class="fix">сверено</em>' : '') + (p.inc ? '<em class="in">+' + rub(p.inc) + ' выплата</em>' : '') + (p.out && !p.pre ? '<em class="out">−' + rub(p.out) + (names.length ? ' ' + names.join(', ') : '') + '</em>' : '') + lifeTag;
   }
 
   (function flowScrub() {
@@ -587,7 +625,7 @@
     const freeDay = next ? keyOf(addDays(parseKey(next), streak)) : null;
     const pays = [];
     for (let i = 0; i < 3; i++) { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); pays.push(...payoutsIn(d.getFullYear(), d.getMonth())); }
-    const np = pays.find(([k, e]) => k >= todayKey && e.sum > 0);
+    const np = pays.find(([k, e]) => k >= todayKey && e.sum > 0 && !e.keys.every(isGot));
     const wd = (k) => WD_LONG[(parseKey(k).getDay() + 6) % 7];
     $('next-card').innerHTML = next
       ? '<div class="nc-main"><span class="muted">Следующая смена</span><b>' + cap(relDay(next)) + '</b><small>' + dayMonth(next) + ', ' + wd(next) + '</small></div>' +
@@ -740,11 +778,6 @@
     renderPalette(); renderSummary(); renderGrid();
   });
 
-  $('goal').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-got]'); if (!b) return;
-    state.settings.countGot = b.dataset.got === '1';
-    persist();
-  });
 
   // ---------- траты ----------
   let spendEditing = null;
@@ -767,6 +800,13 @@
     if (t) {
       const i = state.spend.find((x) => x.id === t.dataset.tick);
       i.paid = !i.paid; if (navigator.vibrate) navigator.vibrate(8);
+      if (i.paid) {
+        // просроченное, скорее всего, оплачено в свой срок: тогда оно уже внутри сверки и «на руках» не трогаем
+        const late = i.date && i.date < todayKey;
+        i.paidOn = late ? i.date : todayKey; i.paidTs = late ? 0 : stamp();
+        const f = fixUpTo(todayKey);
+        if (f && !late && f.date === todayKey) toast('Вычел ' + rub(i.amt) + ' из «на руках»');
+      } else { delete i.paidOn; delete i.paidTs; }
       return persist();
     }
     const ed = e.target.closest('[data-edit]');
@@ -864,6 +904,9 @@
       : 'Еда, перекусы, энергетики, подарки, проезд. Примерно, точно не надо: если потратишь больше, остальные дни просто станут скромнее.';
     $('num-val').value = fix ? '' : lifeLimit() || '';
     $('num-val').placeholder = fix ? 'например, 3200' : 'например, 15000';
+    const pay = fix ? (payoutsIn(now.getFullYear(), now.getMonth()).find(([k]) => k === todayKey) || [])[1] : null;
+    $('num-pay-row').hidden = !pay;
+    if (pay) { $('num-pay-t').textContent = 'Сегодняшняя выплата ' + rub(pay.sum) + ' уже пришла и внутри суммы'; $('num-pay').checked = true; }
     $('num-del').hidden = fix ? !cashFixes().some((f) => f.date === todayKey) : !lifeLimit();
     $('num-del').textContent = fix ? 'Убрать' : 'Без лимита';
     $('num-dialog').showModal();
@@ -881,7 +924,9 @@
       else if (v === 'save') {
         if (!isFinite(n) || $('num-val').value === '') return toast('Нужна сумма');
         state.cash = cashFixes().filter((f) => f.date !== todayKey);
-        state.cash.push({ date: todayKey, amt: n, ts: stamp() });
+        const f = { date: todayKey, amt: n, ts: stamp() };
+        if (!$('num-pay-row').hidden && !$('num-pay').checked) f.pend = true;
+        state.cash.push(f);
         cur = { y: now.getFullYear(), m: now.getMonth() };
       } else return;
     } else {
