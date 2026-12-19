@@ -798,6 +798,7 @@
   $('spend-list').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tick]');
     if (t) {
+      if (freshDay()) return;
       const i = state.spend.find((x) => x.id === t.dataset.tick);
       i.paid = !i.paid; if (navigator.vibrate) navigator.vibrate(8);
       if (i.paid) {
@@ -871,6 +872,7 @@
 
   // быстрый расход
   function openExp() {
+    if (freshDay()) return;
     $('ex-amt').value = '';
     $('ex-what').value = '';
     $('ex-date').value = todayKey;
@@ -896,6 +898,7 @@
   // лимит и сверка: один маленький диалог с одним полем
   let numMode = null;
   function openNum(mode) {
+    if (freshDay()) return;
     numMode = mode;
     const fix = mode === 'cash';
     $('num-title').textContent = fix ? 'Сколько сейчас на руках?' : 'На жизнь в месяц';
@@ -1361,6 +1364,16 @@
     return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? '#14161c' : '#ffffff';
   }
   window.textColor = textColor;
+
+  // приложение живёт в памяти телефона сутками: если наступил новый день, перезапускаемся,
+  // иначе сверка и расходы запишутся вчерашним числом
+  const dayChanged = () => keyOf(new Date()) !== todayKey;
+  const freshDay = () => { if (!dayChanged()) return false; location.reload(); return true; };
+  window.Smeny.freshDay = freshDay;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) freshDay(); });
+  window.addEventListener('focus', freshDay);
+  window.addEventListener('pageshow', freshDay);
+  setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) freshDay(); }, 60000);
 
   const firstRun = !Store.hasSaved();
   renderWeekdays();

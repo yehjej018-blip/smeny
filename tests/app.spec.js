@@ -470,3 +470,20 @@ test('на жизнь: лимит раскладывается по дням, р
   await page.locator('#life-list .ex').first().locator('.ex-del').click();
   await expect(page.locator('.life-now b')).toHaveText('650 ₽');
 });
+
+test('приложение висело с вечера: утром сверка пишется сегодняшним числом', async ({ page }) => {
+  await page.locator('#tabbar [data-go="money"]').click();
+  // ночь прошла, а вкладка так и осталась открытой
+  await page.clock.setFixedTime(new Date('2026-12-12T07:40:00'));
+  await page.locator('#flow-fix').click();
+  await page.waitForLoadState('load');
+  await page.locator('#tabbar [data-go="money"]').click();
+  await page.locator('#flow-fix').click();
+  await page.locator('#num-val').fill('3000');
+  await page.locator('#num-dialog button[value="save"]').click();
+  await expect(page.locator('#flow-fixed')).toHaveText('Сверено сегодня');
+  await expect(page.locator('#flow-cap')).toHaveText('На руках сегодня');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('smeny.v1')).cash.map((f) => f.date));
+  expect(saved).toContain('2026-12-12');
+  expect(saved).not.toContain('2026-12-11');
+});
